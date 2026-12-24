@@ -1,0 +1,145 @@
+name: Upstream
+
+# Every day, tries the bridge with the newest whatsapp-rust. One issue tells what changed: when all is well it has the
+# link to open the pull request with the update, and otherwise what broke, and this workflow turns red.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BRANCH: upstream/whatsapp-rust
+
+jobs:
+  try:
+    name: Try the newest whatsapp-rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Runs code nobody reviewed yet: it can only read this repository.
+    outputs:
+      changed: ${{ steps.revisions.outputs.changed }}
+      latest: ${{ steps.revisions.outputs.latest }}
+      result: ${{ steps.result.outputs.result }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: revisions
+        run: |
+          pinned="$(bash scripts/pinned-upstream.sh)"
+          latest="$(git ls-remote https://github.com/oxidezap/whatsapp-rust HEAD | cut -f1)"
+          [[ "$latest" =~ ^[0-9a-f]{40}$ ]]
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          [[ "$pinned" == "$latest" ]] && echo changed=false >> "$GITHUB_OUTPUT" || echo changed=true >> "$GITHUB_OUTPUT"
+          mkdir -p artifacts/upstream
+          if [[ "$pinned" != "$latest" ]]; then
+            bash scripts/fetch-upstream.sh "$pinned" "$RUNNER_TEMP/pinned"
+            bash scripts/fetch-upstream.sh "$latest" "$RUNNER_TEMP/latest"
+          fi
+          echo "[Commits of whatsapp-rust since the pinned one](https://github.com/oxidezap/whatsapp-rust/compare/$pinned...$latest)" > artifacts/upstream/report.md
+      - name: Compare the APIs
+        id: compare
+        if: steps.revisions.outputs.changed == 'true'
+        continue-on-error: true
+        run: |
+          rustup toolchain install
+          cargo run --quiet --locked --manifest-path tools/upstream-api/Cargo.toml -- compare "$RUNNER_TEMP/pinned" "$RUNNER_TEMP/latest" docs >> artifacts/upstream/report.md
+      - name: Move the bridge to it
+        id: update
+        if: steps.compare.outcome == 'success'
+        continue-on-error: true
+        run: bash scripts/update-upstream.sh '${{ steps.revisions.outputs.latest }}' "$RUNNER_TEMP/latest" 2>&1 | tee artifacts/upstream/log.txt
+      - uses: actions/setup-dotnet@v6
+        if: steps.update.outcome == 'success'
+        with:
+          global-json-file: global.json
+      - name: Test the bridge and the .NET client
+        id: test
+        if: steps.update.outcome == 'success'
+        continue-on-error: true
+        run: |
+          (
+            cd bridge
+            cargo test --release --locked
+            cargo build --release --locked
+            cd ..
+            WHATSAPP_BRIDGE="$PWD/bridge/target/release/whatsapp-bridge" dotnet test --project tests/WhatsAppRust.NET.Tests --configuration Release
+          ) 2>&1 | tee artifacts/upstream/log.txt
+          git diff --binary -- bridge/Cargo.toml bridge/Cargo.lock proto docs > artifacts/upstream/update.patch
+      - id: result
+        if: steps.revisions.outputs.changed == 'true'
+        run: |
+          if [[ '${{ steps.compare.outcome }}' != success ]]; then result=api
+          elif [[ '${{ steps.test.outcome }}' != success ]]; then result=broken
+          else result=ready; fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          cat artifacts/upstream/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: upstream
+          path: artifacts/upstream/*
+
+  tell:
+    name: Tell what was found
+    needs: try
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LATEST: ${{ needs.try.outputs.latest }}
+      RESULT: ${{ needs.try.outputs.result }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: upstream
+          path: artifacts/upstream
+      - name: Push the update
+        if: needs.try.outputs.result == 'ready'
+        run: |
+          git switch --create "$BRANCH"
+          git apply --index artifacts/upstream/update.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --message "fix(bridge): update whatsapp-rust to ${LATEST:0:8}"
+          git push --force origin "$BRANCH"
+      - name: Update the issue
+        run: |
+          repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          issue="$(gh issue list --state open --author 'app/github-actions' --search 'in:title "Follow whatsapp-rust"' --json number --jq '.[0].number // empty')"
+          if [[ '${{ needs.try.outputs.changed }}' == false ]]; then
+            [[ -z "$issue" ]] || gh issue close "$issue" --comment 'The bridge uses the newest whatsapp-rust.'
+            exit 0
+          fi
+          {
+            case "$RESULT" in
+              ready) echo "**The bridge works with the newest whatsapp-rust.** [Open the pull request]($repository/compare/main...$BRANCH?expand=1&title=fix(bridge):%20update%20whatsapp-rust%20to%20${LATEST:0:8}) with the update: merging it makes a release." ;;
+              api) echo '**The newest whatsapp-rust changed something the bridge uses.** It has to be adapted before the update.' ;;
+              *) echo '**The bridge does not build or its tests fail with the newest whatsapp-rust.**' ;;
+            esac
+            printf '\n'
+            head -c 40000 artifacts/upstream/report.md
+            if [[ "$RESULT" == broken && -f artifacts/upstream/log.txt ]]; then
+              printf '\n\n<details><summary>End of the log</summary>\n\n~~~\n'
+              tail -n 60 artifacts/upstream/log.txt | tail -c 12000
+              printf '\n~~~\n</details>\n'
+            fi
+            printf '\n\n[Run](%s/actions/runs/%s)\n' "$repository" "$GITHUB_RUN_ID"
+          } > issue.md
+          if [[ -n "$issue" ]]; then gh issue edit "$issue" --body-file issue.md; else gh issue create --title 'Follow whatsapp-rust' --body-file issue.md; fi
+      - name: Turn red when it needs work
+        if: needs.try.outputs.changed == 'true' && needs.try.outputs.result != 'ready'
+        run: exit 1

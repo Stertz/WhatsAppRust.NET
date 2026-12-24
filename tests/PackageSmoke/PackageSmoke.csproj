@@ -1,0 +1,13 @@
+<!-- Uses the built package as an application does: dotnet run -p:SmokeVersion=<version> after restoring from its folder. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WhatsAppRust.NET" VersionOverride="[$(SmokeVersion)]" />
+  </ItemGroup>
+</Project>

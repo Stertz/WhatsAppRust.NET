@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Configuration>
+  <CodeCoverage>
+    <ModulePaths>
+      <Include>
+        <ModulePath>[/\\]WhatsAppRust\.NET\.dll$</ModulePath>
+      </Include>
+    </ModulePaths>
+    <Sources>
+      <Exclude>
+        <Source>.*\.g\.cs$</Source>
+        <Source>.*[/\\]obj[/\\].*</Source>
+      </Exclude>
+    </Sources>
+    <IncludeTestAssembly>False</IncludeTestAssembly>
+  </CodeCoverage>
+</Configuration>

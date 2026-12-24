@@ -1,0 +1,12 @@
+bin/
+obj/
+artifacts/
+target/
+TestResults/
+.local/
+.vs/
+*.user
+*.db
+*.db-*
+.env
+packages.aot.lock.json

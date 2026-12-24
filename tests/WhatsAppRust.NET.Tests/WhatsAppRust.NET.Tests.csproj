@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" PrivateAssets="all" />
+    <PackageReference Include="xunit.v3.mtp-v2" PrivateAssets="all" />
+    <ProjectReference Include="../../src/WhatsAppRust.NET/WhatsAppRust.NET.csproj" />
+    <None Include="../../docs/upstream-api.tsv" Link="upstream-api.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/events.md" Link="events.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../bridge/contract/events.ndjson" Link="events.ndjson" CopyToOutputDirectory="PreserveNewest" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

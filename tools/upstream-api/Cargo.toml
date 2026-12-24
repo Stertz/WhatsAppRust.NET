@@ -1,0 +1,12 @@
+[package]
+name = "upstream-api"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+description = "Lists the public client API and the events of whatsapp-rust and compares two versions of them"
+
+[dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+syn = { version = "2", features = ["full"] }

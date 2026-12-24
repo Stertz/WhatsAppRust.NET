@@ -1,0 +1,87 @@
+name: Release
+
+# Every push to main is verified, and released when a commit since the last release is a feat, a fix or a breaking change.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.next.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: next
+        run: |
+          number="$(bash scripts/next-version.sh)"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "Version to release: ${number:-none}" >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    needs: version
+    uses: ./.github/workflows/verify.yml
+    with:
+      version: ${{ needs.version.outputs.number }}
+
+  github:
+    name: GitHub release
+    needs: [version, verify]
+    if: needs.version.outputs.number != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: release
+      - run: |
+          (cd release && sha256sum -- * > SHA256SUMS.txt)
+          bash scripts/release-notes.sh "$VERSION" > notes.md
+          gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "WhatsAppRust.NET $VERSION" --notes-file notes.md
+
+  # Runs after the repository variable NUGET_USERNAME is set and nuget.org trusts this workflow: see docs/development.md.
+  nuget:
+    name: NuGet
+    needs: github
+    if: vars.NUGET_USERNAME != ''
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: release
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USERNAME }}
+      - env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push 'release/*.nupkg' --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
