@@ -7,7 +7,8 @@ public sealed class InventoryTests
 {
     private static readonly string[] EventTypes = ["Message", "HistorySync", "ViewOnce", "Receipt", "ChatPresence", "Presence", "Pin", "Mute",
         "Archive", "MarkChatAsRead", "Star", "FavoriteSticker", "ForgetSticker", "DeleteForMe", "CallOffer", "CallOfferNotice", "CallAccept",
-        "CallReject", "CallTerminate", "AppStateSyncError", "Contact", "PushName", "BusinessName", "MediaRetry"];
+        "CallReject", "CallTerminate", "AppStateSyncError", "Contact", "PushName", "BusinessName", "MediaRetry",
+        "Group", "Picture", "About", "Label", "Labeled", "QuickReply", "Connection", "Replaced", "LoggedOut", "TemporaryBan"];
 
     [Fact]
     public void EveryAvailableItemHasItsMethodOrEvent()

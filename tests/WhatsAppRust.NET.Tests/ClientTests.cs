@@ -204,6 +204,109 @@ public sealed class ClientTests
         }
     }
 
+    [Fact]
+    public async Task ANumberIsLinkedWithACodeToType()
+    {
+        _bridge.On("POST /v1/pair?phone=%2B1%20555%200100", """
+            {"event":"code","code":"ABCD1234","expiresInSeconds":180}
+            {"event":"timeout","code":null,"expiresInSeconds":null}
+
+            """);
+        var updates = await _client.PairWithPhoneAsync("+1 555 0100", Ct).ToListAsync(Ct);
+        Assert.Equal([new(PairingState.Code, "ABCD1234", 180), new(PairingState.Timeout, null, null)], updates);
+    }
+
+    [Fact]
+    public async Task APollIsCreatedAndItsVotesAreRead()
+    {
+        _bridge.On("POST /v1/messages/raw", Sent);
+        var poll = await _client.CreatePollAsync(Team, "Vamos?", ["Sim", "Não"], cancellationToken: Ct);
+        var sent = SentMessage();
+        Assert.Equal(("Vamos?", 1u, 32), (sent.PollCreationMessageV3.Name, sent.PollCreationMessageV3.SelectableOptionsCount, poll.Secret.Length));
+        Assert.Equal(poll.Secret, sent.MessageContextInfo.MessageSecret.ToByteArray());
+        Assert.Equal(new MessageReference(Team, "M9", true), poll.Reference);
+        await _client.CreatePollAsync(Team, "Quais?", ["A", "B", "C"], 2, Ct);
+        Assert.Equal(["A", "B", "C"], SentMessage().PollCreationMessage.Options.Select(x => x.OptionName));
+        await Assert.ThrowsAsync<ArgumentException>(() => _client.CreatePollAsync(Team, "Vamos?", ["Sim", "Sim"], cancellationToken: Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _client.CreatePollAsync(Team, "Vamos?", ["Sim", "Não"], 3, Ct));
+
+        // The SHA-256 of "Não".
+        var hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData("Não"u8));
+        _bridge.On("POST /v1/polls/open-vote", $"""["{hash}"]""");
+        var vote = Received(Team, "77:3@lid", new() { PollUpdateMessage = new() { Vote = new() { EncPayload = ByteString.CopyFrom(1), EncIv = ByteString.CopyFrom(2) } } });
+        Assert.Equal(["Não"], await _client.OpenVoteAsync(poll, vote, Ct));
+        Assert.Equal((System.Text.Json.JsonValueKind.Null, Private), (_bridge.Json().GetProperty("creatorJid").ValueKind, _bridge.Json().GetProperty("voterJid").GetString()));
+        await Assert.ThrowsAsync<ArgumentException>(() => _client.OpenVoteAsync(poll, Received(Team, Private, new()), Ct));
+    }
+
+    // In a chat with one person the reference does not repeat who wrote it: the vote was made as if the account had created the poll.
+    [Fact]
+    public async Task AVoteInAPollOfThePersonOfTheChatNamesWhoCreatedIt()
+    {
+        _bridge.On("POST /v1/polls/vote", status: HttpStatusCode.NoContent);
+        var content = new Message { PollCreationMessageV3 = new(), MessageContextInfo = new() { MessageSecret = ByteString.CopyFrom(new byte[32]) } };
+        content.PollCreationMessageV3.Options.Add(new Message.Types.PollCreationMessage.Types.Option { OptionName = "Sim" });
+        var poll = Received(Ana, Ana, content).GetPoll();
+        Assert.NotNull(poll);
+        await _client.VotePollAsync(poll, ["Sim"], Ct);
+        Assert.Equal(Ana, _bridge.Json().GetProperty("creatorJid").GetString());
+        Assert.Null(Received(Ana, Ana, new()).GetPoll());
+    }
+
+    [Fact]
+    public async Task MessagesArePinnedForwardedAndMadeToDisappear()
+    {
+        _bridge.On("POST /v1/messages/raw", Sent).On("POST /v1/media/upload?type=WhatsApp%20Image%20Keys", Uploaded);
+        MessageReference message = new(Team, "M1", false, Private);
+        await _client.PinMessageAsync(message, TimeSpan.FromDays(7), Ct);
+        Assert.Equal((Message.Types.PinInChatMessage.Types.Type.PinForAll, "M1", 604_800u),
+            (SentMessage().PinInChatMessage.Type, SentMessage().PinInChatMessage.Key.Id, SentMessage().MessageContextInfo.MessageAddOnDurationInSecs));
+        await _client.UnpinMessageAsync(message, Ct);
+        Assert.Equal(Message.Types.PinInChatMessage.Types.Type.UnpinForAll, SentMessage().PinInChatMessage.Type);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _client.PinMessageAsync(message, TimeSpan.FromDays(2), Ct));
+
+        await _client.ForwardAsync(Ana, new() { Conversation = "oi" }, Ct);
+        Assert.True(_bridge.Json().GetProperty("options").GetProperty("forward").GetBoolean());
+
+        await _client.SetDisappearingAsync(Ana, TimeSpan.FromDays(1), Ct);
+        Assert.Equal((Message.Types.ProtocolMessage.Types.Type.EphemeralSetting, 86_400u), (SentMessage().ProtocolMessage.Type, SentMessage().ProtocolMessage.EphemeralExpiration));
+        await Assert.ThrowsAsync<ArgumentException>(() => _client.SetDisappearingAsync(Team, TimeSpan.Zero, Ct));
+
+        await _client.SendLocationAsync(Ana, -30.5, -51.2, "Loja", "Rua 1", Ct);
+        Assert.Equal((-30.5, -51.2, "Loja"), (SentMessage().LocationMessage.DegreesLatitude, SentMessage().LocationMessage.DegreesLongitude, SentMessage().LocationMessage.Name));
+        await _client.SendStickerAsync(Ana, [9], true, Ct);
+        Assert.Equal(("image/webp", true, "/v/1"), (SentMessage().StickerMessage.Mimetype, SentMessage().StickerMessage.IsAnimated, SentMessage().StickerMessage.DirectPath));
+    }
+
+    [Fact]
+    public async Task InvitationsAndBusinessesAreRead()
+    {
+        _bridge.On("GET /v1/groups/invite?jid=444%40g.us", "\"https://chat.whatsapp.com/A\"").On("POST /v1/groups/invite?jid=444%40g.us", "\"https://chat.whatsapp.com/B\"")
+            .On("GET /v1/groups/invite/info?code=A", """{"jid":"444@g.us","name":"Obra","topic":null,"participants":[]}""")
+            .On("POST /v1/groups/join", """{"jid":"444@g.us","waitsApproval":true}""")
+            .On("GET /v1/groups/requests?jid=444%40g.us", """[{"jid":"77@lid","requestedAt":"1970-01-01T00:00:00+00:00"}]""")
+            .On("POST /v1/groups/requests?jid=444%40g.us", """[{"jid":"77@lid","phoneNumber":null,"error":0}]""")
+            .On("POST /v1/calls/link", "\"https://call.whatsapp.com/voice/A\"")
+            .On("GET /v1/profile", """{"phoneNumber":"15550100@s.whatsapp.net","lid":"77@lid","name":"Ana"}""")
+            .On("GET /v1/labels", """[{"id":"4","name":"Novo","color":3,"chats":["77@lid"]}]""")
+            .On("GET /v1/business/profile?jid=77%40lid", """{"description":"Loja","email":null,"websites":["https://l"],"categories":["Moda"],"address":null,"timeZone":null,"hours":[{"day":"mon","mode":"specific_hours","opensAtMinute":480,"closesAtMinute":1080}]}""")
+            .On("GET /v1/business/profile?jid=1%40lid", "", HttpStatusCode.NotFound)
+            .On("GET /v1/business/catalog?jid=77%40lid&after=p%2F2", """{"products":[{"id":"1","code":"X","name":"Camisa","description":null,"url":null,"price":{"thousandths":19900,"currency":"BRL"},"salePrice":null,"isHidden":false,"images":["https://i"]}],"after":null}""");
+        Assert.Equal("https://chat.whatsapp.com/A", await _client.GetInviteLinkAsync(Team, Ct));
+        Assert.Equal("https://chat.whatsapp.com/B", await _client.ResetInviteLinkAsync(Team, Ct));
+        Assert.Equal("Obra", (await _client.GetInvitedGroupAsync("A", Ct)).Name);
+        Assert.Equal(new JoinedGroup(Team, true), await _client.JoinGroupAsync("A", Ct));
+        Assert.Equal([new(Private, DateTimeOffset.UnixEpoch)], await _client.GetMembershipRequestsAsync(Team, Ct));
+        Assert.Equal([new(Private, null, 0)], await _client.AnswerMembershipRequestsAsync(Team, [Private], true, Ct));
+        Assert.Equal("https://call.whatsapp.com/voice/A", await _client.CreateCallLinkAsync(cancellationToken: Ct));
+        Assert.Equal(new Profile(Ana, Private, "Ana"), await _client.GetProfileAsync(Ct));
+        Assert.Equal([Private], Assert.Single(await _client.GetLabelsAsync(Ct)).Chats);
+        Assert.Equal(new BusinessHours("mon", "specific_hours", 480, 1080), Assert.Single((await _client.GetBusinessProfileAsync(Private, Ct))!.Hours));
+        Assert.Null(await _client.GetBusinessProfileAsync("1@lid", Ct));
+        var product = Assert.Single((await _client.GetCatalogAsync(Private, "p/2", Ct)).Products);
+        Assert.Equal(("Camisa", 19.9m, "BRL"), (product.Name, product.Price!.Amount, product.Price.Currency));
+    }
+
     // The operations that only say they were done: where each one goes and with what.
     [Fact]
     public async Task EveryOtherOperationReachesItsPlaceInTheBridge()
@@ -229,6 +332,21 @@ public sealed class ClientTests
             ("POST /v1/app-state/fetch", """{"name":"regular_low","fullSync":true}""", () => _client.FetchAppStateAsync("regular_low", true, Ct)),
             ("POST /v1/app-state/recover", """{"name":"regular_low","fullSync":false}""", () => _client.RecoverAppStateAsync("regular_low", Ct)),
             ("POST /v1/app-state/send", """{"type":"regular_low","mutations":[{"index":["pin_v1","77@lid"],"version":5,"value":"CAE="}]}""", () => _client.SendAppStateAsync("regular_low", [new(["pin_v1", Private], 5, [8, 1])], Ct)),
+            ("POST /v1/messages/played", """{"chatJid":"77@lid","senderJid":"","ids":["M1"]}""", () => _client.MarkPlayedAsync(Private, ["M1"], cancellationToken: Ct)),
+            ("PUT /v1/groups/settings?jid=444%40g.us", """{"name":"Obra","onlyAdminsSend":true}""", () => _client.ChangeGroupAsync(Team, new() { Name = "Obra", OnlyAdminsSend = true }, Ct)),
+            ("DELETE /v1/groups/photo?jid=444%40g.us", "", () => _client.RemoveGroupPictureAsync(Team, Ct)),
+            ("PUT /v1/profile/name", """{"text":"Ana"}""", () => _client.SetNameAsync("Ana", Ct)),
+            ("PUT /v1/profile/about", """{"text":""}""", () => _client.SetAboutAsync("", Ct)),
+            ("DELETE /v1/profile/photo", "", () => _client.RemoveProfilePictureAsync(Ct)),
+            ("PUT /v1/profile/disappearing", """{"seconds":86400}""", () => _client.SetDefaultDisappearingAsync(TimeSpan.FromDays(1), Ct)),
+            ("PUT /v1/contacts", """{"jid":"15550100@s.whatsapp.net","fullName":"Ana","firstName":null,"onPhone":true}""", () => _client.SaveContactAsync(Ana, "Ana", onPhone: true, cancellationToken: Ct)),
+            ("DELETE /v1/contacts?jid=15550100%40s.whatsapp.net", "", () => _client.RemoveContactAsync(Ana, Ct)),
+            ("POST /v1/users/presence/unsubscribe", """{"jid":"77@lid"}""", () => _client.UnsubscribePresenceAsync(Private, Ct)),
+            ("PUT /v1/labels", """{"id":"4","name":"Novo","color":3}""", () => _client.SaveLabelAsync("4", "Novo", 3, Ct)),
+            ("DELETE /v1/labels?id=4", "", () => _client.DeleteLabelAsync("4", Ct)),
+            ("PUT /v1/labels/use", """{"id":"4","chatJid":"77@lid","messageId":"M1","on":true}""", () => _client.SetLabelAsync("4", Private, true, "M1", Ct)),
+            ("PUT /v1/quick-replies", """{"id":"1","shortcut":"oi","message":"Hello","keywords":[]}""", () => _client.SaveQuickReplyAsync("1", "oi", "Hello", cancellationToken: Ct)),
+            ("DELETE /v1/quick-replies?id=1", "", () => _client.DeleteQuickReplyAsync("1", Ct)),
             ("POST /v1/calls/reject", """{"callerJid":"77@lid","callId":"C1"}""", () => _client.RejectCallAsync(Private, "C1", Ct))
         ];
         foreach (var (call, body, run) in operations)

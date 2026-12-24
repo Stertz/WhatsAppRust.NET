@@ -32,6 +32,9 @@ public sealed record WhatsAppEvent(string Type, JsonElement Data)
     /// <summary>The answer to <see cref="WhatsAppClient.RequestMediaAsync"/>.</summary>
     public MediaRetry? GetMediaRetry() => Type == "MediaRetry" ? Data.Deserialize(WireJson.Default.MediaRetry) : null;
 
+    /// <summary>Something changed in a group: its people, its name or its settings.</summary>
+    public GroupChange? GetGroupChange() => Type == "Group" ? Data.Deserialize(WireJson.Default.GroupChange) : null;
+
     /// <summary>Reads a field that carries a protobuf, such as the <c>Action</c> of a Pin.</summary>
     public T GetProtobuf<T>(string field, MessageParser<T> parser) where T : IMessage<T>
     {
@@ -72,6 +75,13 @@ public sealed record IncomingMessage(MessageInfo Info, Message Content)
     public IMessage? Media => (IMessage?)Content.ImageMessage ?? (IMessage?)Content.VideoMessage ?? (IMessage?)Content.AudioMessage
         ?? (IMessage?)Content.DocumentMessage ?? (IMessage?)Content.StickerMessage ?? Content.DocumentWithCaptionMessage?.Message?.DocumentMessage;
 
+    /// <summary>The poll, to vote in it or to open its votes; null when the message is not one.</summary>
+    public Poll? GetPoll()
+    {
+        var poll = Content.PollCreationMessage ?? Content.PollCreationMessageV2 ?? Content.PollCreationMessageV3;
+        return poll is null ? null : new(Reference, Content.MessageContextInfo?.MessageSecret.ToByteArray() ?? [], [.. poll.Options.Select(x => x.OptionName)]);
+    }
+
     /// <summary>What names this message to react to it or, when it is of this account, edit or delete it.</summary>
     public MessageReference Reference => new(Chat, Id, Info.IsFromMe, Jid.IsGroup(Chat) ? Sender : null);
 }
@@ -80,6 +90,9 @@ public sealed record IncomingMessage(MessageInfo Info, Message Content)
 /// <param name="Sender">Who wrote it; needed for a message of someone else in a group.</param>
 public sealed record MessageReference(string Chat, string Id, bool IsFromMe, string? Sender = null)
 {
+    /// <summary>Who wrote it; null for the account itself. In a chat with one person, it is that person.</summary>
+    internal string? Author => IsFromMe ? null : Sender ?? Chat;
+
     internal MessageKey ToKey()
     {
         var key = new MessageKey { RemoteJid = Chat, FromMe = IsFromMe, Id = Id };
@@ -91,6 +104,22 @@ public sealed record MessageReference(string Chat, string Id, bool IsFromMe, str
         return key;
     }
 }
+
+/// <summary>A poll, the options it has and the secret that opens its votes.</summary>
+public sealed record Poll(MessageReference Reference, byte[] Secret, IReadOnlyList<string> Options);
+
+/// <summary>What changed in a group.</summary>
+/// <param name="Jid">The group.</param>
+/// <param name="By">Who did it.</param>
+/// <param name="Change">
+/// The name WhatsApp gives it. With <c>People</c>: add, remove, promote, demote, modify, created_membership_requests and
+/// revoked_membership_requests. With <c>Text</c>: subject, description (null when taken away) and member_add_mode. With
+/// <c>On</c>: membership_approval_mode. With <c>Seconds</c>: ephemeral. Alone: announcement, not_announcement, locked,
+/// unlocked and others.
+/// </param>
+public sealed record GroupChange(string Jid, string By, string ByAlt, DateTimeOffset Timestamp, string Change, ChangedPerson[]? People, string? Text, bool? On, uint? Seconds);
+
+public sealed record ChangedPerson(string Jid, string Alt);
 
 /// <summary>Messages arrived (<c>""</c>), were read (<c>read</c>), were played (<c>played</c>), or were read by this account elsewhere (<c>read-self</c>).</summary>
 public sealed record Receipt(string Chat, string Sender, string SenderAlt, bool IsFromMe, bool IsGroup, string[] MessageIds, string Type, DateTimeOffset Timestamp);

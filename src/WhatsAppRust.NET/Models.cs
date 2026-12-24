@@ -54,3 +54,58 @@ public sealed record ParticipantChange(string Jid, [property: JsonPropertyName("
 /// <param name="Index">The name of the setting and what it is about, such as <c>["pin_v1", chat]</c>.</param>
 /// <param name="Value">The encoded <see cref="Protocol.SyncActionValue"/>.</param>
 public sealed record AppStateChange(IReadOnlyList<string> Index, int Version, byte[] Value);
+
+/// <summary>What to change in a group; what is null stays as it is.</summary>
+public sealed record GroupSettings
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+
+    /// <summary>An empty one takes the description away.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Description { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OnlyAdminsSend { get; init; }
+
+    /// <summary>Only admins change the name, the picture and the description.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OnlyAdminsEdit { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OnlyAdminsAdd { get; init; }
+
+    /// <summary>Who enters by the link waits for an admin.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AdminsApprove { get; init; }
+
+    /// <summary>Messages disappear after this long; zero stops it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint? DisappearingSeconds { get; init; }
+}
+
+public sealed record JoinedGroup(string Jid, bool WaitsApproval);
+
+public sealed record MembershipRequest(string Jid, DateTimeOffset? RequestedAt);
+
+/// <summary>The JIDs of the account by phone number and by private id, and its name.</summary>
+public sealed record Profile([property: JsonPropertyName("phoneNumber")] string? PhoneJid, string? Lid, string? Name);
+
+public sealed record BusinessProfile(string Description, string? Email, string[] Websites, string[] Categories, string? Address, string? TimeZone, BusinessHours[] Hours);
+
+/// <summary>When a business is open in a day, in the words of WhatsApp: such as <c>mon</c> and <c>specific_hours</c>, in minutes of the day.</summary>
+public sealed record BusinessHours(string Day, string Mode, int? OpensAtMinute, int? ClosesAtMinute);
+
+/// <param name="After">Gives the next page; null in the last one.</param>
+public sealed record CatalogPage(Product[] Products, string? After);
+
+/// <param name="Code">The code the business gives it.</param>
+public sealed record Product(string Id, string? Code, string? Name, string? Description, string? Url, Price? Price, Price? SalePrice, bool IsHidden, string[] Images);
+
+public sealed record Price(long Thousandths, string? Currency)
+{
+    [JsonIgnore]
+    public decimal Amount => Thousandths / 1000m;
+}
+
+public sealed record ChatLabel(string Id, string Name, int? Color, string[] Chats);

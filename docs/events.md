@@ -14,6 +14,14 @@
 | `CallAccept`, `CallReject`, `CallTerminate` | A call was answered, declined or ended | `GetCall()` |
 | `MediaRetry` | The phone answered `RequestMediaAsync` | `GetMediaRetry()` |
 | `Pin`, `Mute`, `Archive`, `MarkChatAsRead` | The setting of a chat changed | `JID`, `Timestamp`, and `Action` as `SyncActionValue.Types.PinAction` and the like |
+| `Group` | People entered or left a group, or its name or settings changed | `GetGroupChange()` |
+| `Picture`, `About` | Someone changed the picture or the about text | `JID`, `Timestamp`, and `By`, `PictureID` and `Removed` or `Text` |
+| `Label`, `Labeled` | A label changed, or was put on a chat or a message | `ID` and `Action` as `SyncActionValue.Types.LabelEditAction`; `LabelID`, `ChatJID`, `MessageID`, `On` |
+| `QuickReply` | A quick reply changed | `ID` and `Action` as `SyncActionValue.Types.QuickReplyAction` |
+| `Connection` | The session connected or lost the connection, which it opens again by itself | `IsConnected` |
+| `LoggedOut` | The phone removed this device | no fields |
+| `Replaced` | Another copy of the session took over | no fields |
+| `TemporaryBan` | WhatsApp suspended the account for a while | `Reason`, `Seconds` |
 | `Star` | A message was starred or not | `ChatJID`, `MessageID`, `IsFromMe`, `Timestamp`, `Action` |
 | `DeleteForMe` | A message was deleted only for this account | `ChatJID`, `MessageID`, `IsFromMe`, `Timestamp` |
 | `FavoriteSticker`, `ForgetSticker` | A sticker became a favorite or not, or left the recent ones | `FileHash`, `Timestamp`, and `Action` for the first |

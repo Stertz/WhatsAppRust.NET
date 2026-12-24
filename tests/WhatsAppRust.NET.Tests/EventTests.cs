@@ -34,8 +34,8 @@ public sealed class EventTests
         foreach (var received in Contract)
         {
             object?[] read = [received.GetMessage(), received.GetHistory(), received.GetReceipt(), received.GetPresence(),
-                received.GetChatPresence(), received.GetCall(), received.GetMediaRetry()];
-            var known = received.Type is "Message" or "HistorySync" or "Receipt" or "Presence" or "ChatPresence" or "MediaRetry" || received.Type.StartsWith("Call", StringComparison.Ordinal);
+                received.GetChatPresence(), received.GetCall(), received.GetMediaRetry(), received.GetGroupChange()];
+            var known = received.Type is "Message" or "HistorySync" or "Receipt" or "Presence" or "ChatPresence" or "MediaRetry" or "Group" || received.Type.StartsWith("Call", StringComparison.Ordinal);
             Assert.Equal(known ? 1 : 0, read.Count(x => x is not null));
         }
 
@@ -48,6 +48,42 @@ public sealed class EventTests
         Assert.All(All(x => x.GetCall()), x => Assert.NotEmpty(x.CallId));
         Assert.Single(All(x => x.GetHistory()));
         Assert.True(Contract.Single(x => x.Type == "Pin").GetProtobuf("Action", SyncActionValue.Types.PinAction.Parser).HasPinned);
+    }
+
+    [Fact]
+    public void TheTextAndTheFileOfAMessageAreFoundWhateverItsKind()
+    {
+        (Message Content, string? Text, string? File)[] messages =
+        [
+            (new() { Conversation = "a" }, "a", null),
+            (new() { ExtendedTextMessage = new() { Text = "b" } }, "b", null),
+            (new() { ImageMessage = new() { Caption = "c" } }, "c", "ImageMessage"),
+            (new() { VideoMessage = new() { Caption = "d" } }, "d", "VideoMessage"),
+            (new() { AudioMessage = new() }, null, "AudioMessage"),
+            (new() { StickerMessage = new() }, null, "StickerMessage"),
+            (new() { DocumentMessage = new() { Caption = "e" } }, "e", "DocumentMessage"),
+            // WhatsApp wraps a document that has a caption.
+            (new() { DocumentWithCaptionMessage = new() { Message = new() { DocumentMessage = new() { Caption = "f" } } } }, "f", "DocumentMessage"),
+            (new() { DocumentWithCaptionMessage = new() }, null, null),
+            (new(), null, null)
+        ];
+        foreach (var (content, text, file) in messages)
+        {
+            IncomingMessage message = new(new("M1", "77@lid", "77@lid", "", "", false, "", default), content);
+            Assert.Equal((text, file), (message.Text, message.Media?.Descriptor.Name));
+        }
+    }
+
+    [Fact]
+    public void AChangeOfAGroupSaysWhoDidWhat()
+    {
+        var changes = Contract.Select(x => x.GetGroupChange()).OfType<GroupChange>().ToDictionary(x => x.Change);
+        Assert.Equal(("444@g.us", "88@lid"), (changes["add"].Jid, changes["add"].By));
+        Assert.Equal([new("77@lid", "1555550100000@s.whatsapp.net")], changes["add"].People!);
+        Assert.Equal("Só avisos", changes["description"].Text);
+        Assert.Equal(86_400u, changes["ephemeral"].Seconds);
+        Assert.Contains("announcement", changes.Keys);
+        Assert.Equal("Orçamento", Contract.Single(x => x.Type == "Label").GetProtobuf("Action", SyncActionValue.Types.LabelEditAction.Parser).Name);
     }
 
     [Fact]

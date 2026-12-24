@@ -18,6 +18,10 @@ public sealed partial class WhatsAppClient
         return OpenSocketAsync($"v1/calls/answer?id={Uri.EscapeDataString(callId)}&video={(video ? "true" : "false")}", cancellationToken);
     }
 
+    /// <summary>Makes a link that people open to enter a call.</summary>
+    public Task<string> CreateCallLinkAsync(bool video = false, CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Post, "v1/calls/link", Json(new(video), WireJson.Default.CallLinkRequest), WireJson.Default.String, cancellationToken);
+
     public Task RejectCallAsync(string caller, string callId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(caller);

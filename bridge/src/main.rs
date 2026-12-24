@@ -2,11 +2,13 @@
 //! HTTP on the loopback interface. The process ends when its standard input closes, so it never outlives the app.
 #![recursion_limit = "512"]
 
+mod account;
 mod api;
 mod calls;
 mod directory;
 mod events;
 mod feed;
+mod groups;
 mod session;
 mod stories;
 

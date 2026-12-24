@@ -37,6 +37,46 @@ public sealed partial class WhatsAppClient
             WireJson.Default.ParticipantChangeArray, cancellationToken);
     }
 
+    /// <summary>Changes the name, the description and what members can do. Only what is given changes.</summary>
+    public Task ChangeGroupAsync(string group, GroupSettings settings, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return DoAsync(HttpMethod.Put, At("v1/groups/settings", group), Json(settings, WireJson.Default.GroupSettings), cancellationToken);
+    }
+
+    /// <summary>The link that lets people enter the group.</summary>
+    public Task<string> GetInviteLinkAsync(string group, CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, At("v1/groups/invite", group), null, WireJson.Default.String, cancellationToken);
+
+    /// <summary>Makes a new link; the one before stops working.</summary>
+    public Task<string> ResetInviteLinkAsync(string group, CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Post, At("v1/groups/invite", group), null, WireJson.Default.String, cancellationToken);
+
+    /// <summary>The group an invitation is for, without entering it.</summary>
+    public Task<Group> GetInvitedGroupAsync(string link, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(link);
+        return ReadAsync(HttpMethod.Get, $"v1/groups/invite/info?code={Uri.EscapeDataString(link)}", null, WireJson.Default.Group, cancellationToken);
+    }
+
+    /// <summary>Enters a group by its invitation, or asks to when an admin has to approve.</summary>
+    public Task<JoinedGroup> JoinGroupAsync(string link, CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Post, "v1/groups/join", Json(new(link), WireJson.Default.JoinRequest), WireJson.Default.JoinedGroup, cancellationToken);
+
+    /// <summary>Who waits for an admin to enter the group.</summary>
+    public Task<MembershipRequest[]> GetMembershipRequestsAsync(string group, CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, At("v1/groups/requests", group), null, WireJson.Default.MembershipRequestArray, cancellationToken);
+
+    public Task<ParticipantChange[]> AnswerMembershipRequestsAsync(string group, IReadOnlyList<string> people, bool approve, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(people);
+        return ReadAsync(HttpMethod.Post, At("v1/groups/requests", group), Json(new(people, approve), WireJson.Default.MembershipAnswer),
+            WireJson.Default.ParticipantChangeArray, cancellationToken);
+    }
+
+    public Task RemoveGroupPictureAsync(string group, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Delete, At("v1/groups/photo", group), null, cancellationToken);
+
     /// <summary>Changes the picture of a group, a JPEG.</summary>
     public Task SetGroupPictureAsync(string group, byte[] jpeg, CancellationToken cancellationToken = default) =>
         DoAsync(HttpMethod.Put, At("v1/groups/photo", group), Binary(jpeg), cancellationToken);

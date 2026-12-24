@@ -22,6 +22,8 @@ use tokio_stream::wrappers::ReceiverStream;
 use whatsapp_rust::download::{DownloadPreparationError, Downloadable, MediaType};
 use whatsapp_rust::features::{AppStateResyncMode, GroupMetadata, MediaRetryResult, ParticipantType};
 use whatsapp_rust::features::{MediaReuploadRequest, ProfilePictureLookup};
+use whatsapp_rust::pair_code::PairCodeOptions;
+use whatsapp_rust::prelude::MessageExt as _;
 use whatsapp_rust::types::presence::{ChatActivity, PresenceStatus};
 use whatsapp_rust::wacore::iq::devices::RemoveCompanionDeviceSpec;
 use whatsapp_rust::wacore::iq::groups::{GroupParticipatingIq, ParticipantChangeResponse};
@@ -41,13 +43,16 @@ use crate::events;
 use crate::session::{Pairing, Session};
 use crate::stories;
 
-type Shared = State<Arc<Session>>;
-type Answer = Result<Response, Refusal>;
+pub(crate) type Shared = State<Arc<Session>>;
+pub(crate) type Answer = Result<Response, Refusal>;
 
 /// How long WhatsApp has to take a message. The app waits a little longer.
 const CONFIRMED_WITHIN: Duration = Duration::from_secs(30);
 
-pub struct Refusal(StatusCode, String);
+/// How long the code to link a phone number is valid.
+const TYPED_WITHIN: Duration = Duration::from_secs(180);
+
+pub struct Refusal(pub(crate) StatusCode, pub(crate) String);
 
 impl IntoResponse for Refusal {
     fn into_response(self) -> Response {
@@ -55,12 +60,12 @@ impl IntoResponse for Refusal {
     }
 }
 
-fn invalid(reason: &str) -> Refusal {
+pub(crate) fn invalid(reason: &str) -> Refusal {
     Refusal(StatusCode::BAD_REQUEST, reason.to_owned())
 }
 
 /// 409 while there is no connection, so the app asks again later; 502 when WhatsApp refused or did not answer.
-fn failed(error: impl Error + 'static) -> Refusal {
+pub(crate) fn failed(error: impl Error + 'static) -> Refusal {
     let error: &(dyn Error + 'static) = &error;
     let mut offline = false;
     let mut cause = Some(error);
@@ -76,7 +81,7 @@ fn failed(error: impl Error + 'static) -> Refusal {
     Refusal(if offline { StatusCode::CONFLICT } else { StatusCode::BAD_GATEWAY }, error.to_string())
 }
 
-fn connected(session: &Session) -> Result<(), Refusal> {
+pub(crate) fn connected(session: &Session) -> Result<(), Refusal> {
     if session.is_linked() && session.client.is_socket_connected() && session.client.is_logged_in() {
         Ok(())
     } else {
@@ -84,26 +89,26 @@ fn connected(session: &Session) -> Result<(), Refusal> {
     }
 }
 
-fn done() -> Answer {
+pub(crate) fn done() -> Answer {
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-fn answer(value: impl serde::Serialize) -> Answer {
+pub(crate) fn answer(value: impl serde::Serialize) -> Answer {
     Ok(Json(value).into_response())
 }
 
-fn jid(text: &str) -> Result<Jid, Refusal> {
+pub(crate) fn jid(text: &str) -> Result<Jid, Refusal> {
     text.parse::<Jid>()
         .ok()
         .filter(|x| !x.user.is_empty())
         .ok_or_else(|| invalid("Provide a JID with a user and server."))
 }
 
-fn jids(list: &[String]) -> Result<Vec<Jid>, Refusal> {
+pub(crate) fn jids(list: &[String]) -> Result<Vec<Jid>, Refusal> {
     list.iter().map(|x| jid(x)).collect()
 }
 
-fn bytes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+pub(crate) fn bytes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
     STANDARD.decode(String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
 }
 
@@ -147,6 +152,8 @@ pub fn routes(session: Arc<Session>, token: String) -> Router {
         .route("/v1/calls/reject", post(reject))
         .route("/v1/calls/place", get(place))
         .route("/v1/calls/answer", get(pick_up))
+        .merge(crate::groups::routes())
+        .merge(crate::account::routes())
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn(move |request: Request, next: Next| {
             let token = token.clone();
@@ -192,15 +199,46 @@ fn line(value: &Value) -> Result<Bytes, std::convert::Infallible> {
     Ok(Bytes::from(format!("{value}\n")))
 }
 
-async fn pair(State(session): Shared) -> Answer {
+#[derive(Deserialize)]
+struct PairWith {
+    /// Links with a code to type in this phone, instead of a QR code.
+    phone: Option<String>,
+}
+
+async fn pair(State(session): Shared, Query(asked): Query<PairWith>) -> Answer {
+    let mut phone = asked.phone.map(|x| x.chars().filter(char::is_ascii_digit).collect::<String>());
+    if phone.as_ref().is_some_and(|x| x.len() < 7 || x.starts_with('0')) {
+        return Err(invalid("Provide the phone number with its country code."));
+    }
+    let typed = phone.is_some();
     let mut updates = session.pairing();
     if session.is_linked() || !session.start() {
         return Err(Refusal(StatusCode::CONFLICT, "Pairing requires a new session.".into()));
     }
     let (sender, receiver) = mpsc::channel(4);
     tokio::spawn(async move {
+        let mut ends = None;
         loop {
-            let (event, code, seconds) = match updates.recv().await {
+            let update = match ends {
+                Some(end) => tokio::time::timeout_at(end, updates.recv()).await.unwrap_or(Ok(Pairing::Expired)),
+                None => updates.recv().await,
+            };
+            let (event, code, seconds) = match update {
+                // The first QR code tells that WhatsApp is ready to link.
+                Ok(Pairing::Code { .. }) if typed => {
+                    let Some(phone_number) = phone.take() else { continue };
+                    let options = PairCodeOptions { phone_number, ..Default::default() };
+                    match session.client.pair_with_code(options).await {
+                        Ok(code) => {
+                            ends = Some(tokio::time::Instant::now() + TYPED_WITHIN);
+                            ("code", Some(code), Some(TYPED_WITHIN.as_secs()))
+                        }
+                        Err(error) => {
+                            log::warn!("WhatsApp gave no code to type: {error}");
+                            ("error", None, None)
+                        }
+                    }
+                }
                 Ok(Pairing::Code { code, valid_for }) => ("code", Some(code), Some(valid_for.as_secs().clamp(1, 180))),
                 Ok(Pairing::Linked) => ("success", None, None),
                 Ok(Pairing::Expired) => ("timeout", None, None),
@@ -290,6 +328,8 @@ async fn generate_id(State(session): Shared) -> Answer {
 #[derive(Deserialize, Default)]
 struct RawOptions {
     id: Option<String>,
+    #[serde(default)]
+    forward: bool,
 }
 
 #[derive(Deserialize)]
@@ -308,6 +348,7 @@ async fn send(State(session): Shared, Json(request): Json<Raw>) -> Answer {
     if request.message.is_empty() {
         return Err(invalid("Provide an encoded message."));
     }
+    let message = if request.options.forward { message.get_base_message().prepare_for_forward() } else { message };
     connected(&session)?;
     let id = match request.options.id {
         Some(id) => MessageId::new(id).map_err(|_| invalid("Provide a message ID."))?,
@@ -390,21 +431,28 @@ async fn status_audience(State(session): Shared) -> Answer {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Read {
+pub(crate) struct Read {
     chat_jid: String,
     #[serde(default)]
     sender_jid: String,
-    ids: Vec<String>,
+    pub(crate) ids: Vec<String>,
+}
+
+impl Read {
+    /// The chat and, only where several people write, who wrote.
+    pub(crate) fn checked(&self) -> Result<(Jid, Option<Jid>), Refusal> {
+        let chat = jid(&self.chat_jid)?;
+        if self.ids.is_empty() {
+            return Err(invalid("Provide message IDs."));
+        }
+        let sender = if chat.is_pn() || chat.is_lid() { None } else { Some(jid(&self.sender_jid)?) };
+        Ok((chat, sender))
+    }
 }
 
 async fn read(State(session): Shared, Json(request): Json<Read>) -> Answer {
-    let chat = jid(&request.chat_jid)?;
-    if request.ids.is_empty() {
-        return Err(invalid("Provide message IDs."));
-    }
+    let (chat, sender) = request.checked()?;
     connected(&session)?;
-    // Only where several people write does the receipt name who wrote.
-    let sender = if chat.is_pn() || chat.is_lid() { None } else { Some(jid(&request.sender_jid)?) };
     let ids: Vec<&str> = request.ids.iter().map(String::as_str).collect();
     session.client.mark_as_read(&chat, sender.as_ref(), &ids).await.map_err(failed)?;
     done()
@@ -728,8 +776,8 @@ async fn on_whatsapp(State(session): Shared, Json(request): Json<Phones>) -> Ans
 }
 
 #[derive(Deserialize)]
-struct One {
-    jid: String,
+pub(crate) struct One {
+    pub(crate) jid: String,
 }
 
 async fn follow(State(session): Shared, Json(request): Json<One>) -> Answer {
@@ -745,7 +793,7 @@ async fn own_photo(State(session): Shared, body: Bytes) -> Answer {
     answer(saved.id)
 }
 
-fn describe(group: &GroupMetadata) -> Value {
+pub(crate) fn describe(group: &GroupMetadata) -> Value {
     let participants: Vec<Value> = group
         .participants
         .iter()
@@ -838,6 +886,15 @@ struct Vote {
     options: Vec<String>,
 }
 
+/// A poll of the account comes from the history without saying which of its ids made it.
+pub(crate) fn creator_or_self(session: &Session, creator: Option<Jid>) -> Result<Jid, Refusal> {
+    creator
+        .or_else(|| session.client.lid())
+        .or_else(|| session.client.pn())
+        .map(|x| x.to_non_ad())
+        .ok_or_else(|| Refusal(StatusCode::CONFLICT, "The session has no account.".into()))
+}
+
 /// Votes in a poll with the whole choice of the account; without options the vote is taken back.
 async fn vote(State(session): Shared, Json(request): Json<Vote>) -> Answer {
     let chat = jid(&request.chat_jid)?;
@@ -846,12 +903,7 @@ async fn vote(State(session): Shared, Json(request): Json<Vote>) -> Answer {
         return Err(invalid("Provide the poll and its secret."));
     }
     connected(&session)?;
-    // A poll of the account comes from the history without saying which of its ids made it.
-    let creator = creator
-        .or_else(|| session.client.lid())
-        .or_else(|| session.client.pn())
-        .ok_or_else(|| Refusal(StatusCode::CONFLICT, "The session has no account.".into()))?
-        .to_non_ad();
+    let creator = creator_or_self(&session, creator)?;
     session
         .client
         .polls()
@@ -930,19 +982,22 @@ async fn change_participants(
         _ => groups.demote_participants(group, &people).await,
     }
     .map_err(failed)?;
-    answer(
-        answers
-            .iter()
-            .map(|x| {
-                let code = x.error.as_deref().or(x.status.as_deref()).and_then(|x| x.parse::<u16>().ok());
-                json!({
-                    "jid": x.jid.to_string(),
-                    "phoneNumber": x.phone_number.as_ref().map(ToString::to_string),
-                    "error": code.filter(|x| *x != 200).unwrap_or(0),
-                })
+    answer(changes(&answers))
+}
+
+/// How a change went for each person.
+pub(crate) fn changes(answers: &[ParticipantChangeResponse]) -> Vec<Value> {
+    answers
+        .iter()
+        .map(|x| {
+            let code = x.error.as_deref().or(x.status.as_deref()).and_then(|x| x.parse::<u16>().ok());
+            json!({
+                "jid": x.jid.to_string(),
+                "phoneNumber": x.phone_number.as_ref().map(ToString::to_string),
+                "error": code.filter(|x| *x != 200).unwrap_or(0),
             })
-            .collect::<Vec<_>>(),
-    )
+        })
+        .collect()
 }
 
 async fn group_photo(State(session): Shared, Query(target): Query<One>, body: Bytes) -> Answer {

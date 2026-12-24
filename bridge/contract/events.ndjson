@@ -29,4 +29,17 @@
 {"data":{"CallCreator":"1555550100000@s.whatsapp.net","CallID":"C2","From":"1555550100000@s.whatsapp.net","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"CallTerminate"}
 {"data":{"CallCreator":"1555550100000@s.whatsapp.net","CallID":"C3","From":"1555550100000@s.whatsapp.net","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"CallOffer"}
 {"data":{"CallCreator":"1555550100000@s.whatsapp.net","CallID":"C3","From":"1555550100000@s.whatsapp.net","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"CallReject"}
+{"data":{"By":"88@lid","ByAlt":"1555550100000@s.whatsapp.net","Change":"add","JID":"444@g.us","People":[{"Alt":"1555550100000@s.whatsapp.net","JID":"77@lid"}],"Timestamp":"2025-12-23T14:26:40.000Z"},"type":"Group"}
+{"data":{"By":"88@lid","ByAlt":"1555550100000@s.whatsapp.net","Change":"description","JID":"444@g.us","Text":"Só avisos","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"Group"}
+{"data":{"By":"88@lid","ByAlt":"1555550100000@s.whatsapp.net","Change":"announcement","JID":"444@g.us","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"Group"}
+{"data":{"By":"88@lid","ByAlt":"1555550100000@s.whatsapp.net","Change":"ephemeral","JID":"444@g.us","Seconds":86400,"Timestamp":"2025-12-23T14:26:40.000Z"},"type":"Group"}
+{"data":{"By":"77@lid","JID":"444@g.us","PictureID":"5","Removed":false,"Timestamp":"2025-12-23T14:26:40.000Z"},"type":"Picture"}
+{"data":{"JID":"1555550100000@s.whatsapp.net","Text":"Ocupada","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"About"}
+{"data":{"Action":{"protobuf":"CgpPcsOnYW1lbnRvEAM=","protobufType":"WASyncAction.LabelEditAction"},"ID":"4","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"Label"}
+{"data":{"ChatJID":"1555550100000@s.whatsapp.net","LabelID":"4","MessageID":null,"On":true,"Timestamp":"2025-12-23T14:26:40.000Z"},"type":"Labeled"}
+{"data":{"ChatJID":"1555550100000@s.whatsapp.net","LabelID":"4","MessageID":"M1","On":true,"Timestamp":"2025-12-23T14:26:40.000Z"},"type":"Labeled"}
+{"data":{"Action":{"protobuf":"CgJvaRIPT2zDoSwgdHVkbyBiZW0/","protobufType":"WASyncAction.QuickReplyAction"},"ID":"1","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"QuickReply"}
+{"data":{"IsConnected":true},"type":"Connection"}
+{"data":{},"type":"Replaced"}
+{"data":{"Reason":"too many people blocked you","Seconds":3600},"type":"TemporaryBan"}
 {"data":{"Error":"refused","Name":"regular_low"},"type":"AppStateSyncError"}

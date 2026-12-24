@@ -12,12 +12,19 @@ public sealed partial class WhatsAppClient
     /// </summary>
     /// <param name="id">An id from <see cref="GenerateMessageIdAsync"/>, to know the message before it is sent.</param>
     /// <exception cref="WhatsAppException"><see cref="WhatsAppException.MayHaveBeenSent"/> says whether it is safe to send it again.</exception>
-    public Task<SentMessage> SendAsync(string to, Message message, string? id = null, CancellationToken cancellationToken = default)
+    public Task<SentMessage> SendAsync(string to, Message message, string? id = null, CancellationToken cancellationToken = default) =>
+        SendAsync(to, message, new SendOptions(id, false), cancellationToken);
+
+    /// <summary>Sends a message received or sent before to another chat, marked as forwarded. Its file is not uploaded again.</summary>
+    public Task<SentMessage> ForwardAsync(string to, Message message, CancellationToken cancellationToken = default) =>
+        SendAsync(to, message, new SendOptions(null, true), cancellationToken);
+
+    private Task<SentMessage> SendAsync(string to, Message message, SendOptions options, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(to);
         ArgumentNullException.ThrowIfNull(message);
         return ReadAsync(HttpMethod.Post, "v1/messages/raw",
-            Json(new(to, message.ToByteArray(), new(id)), WireJson.Default.SendRequest), WireJson.Default.SentMessage, cancellationToken);
+            Json(new(to, message.ToByteArray(), options), WireJson.Default.SendRequest), WireJson.Default.SentMessage, cancellationToken);
     }
 
     /// <summary>Sends a text, optionally as the answer to another message.</summary>
@@ -132,6 +139,97 @@ public sealed partial class WhatsAppClient
         return await SendAsync(to, new Message { DocumentMessage = content }, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Sends a sticker: a WebP of 512 by 512.</summary>
+    public async Task<SentMessage> SendStickerAsync(string to, byte[] webp, bool animated = false, CancellationToken cancellationToken = default)
+    {
+        var file = await UploadAsync(webp, MediaKind.Image, cancellationToken).ConfigureAwait(false);
+        return await SendAsync(to, new Message
+        {
+            StickerMessage = new()
+            {
+                Url = file.Url,
+                DirectPath = file.DirectPath,
+                Mimetype = "image/webp",
+                IsAnimated = animated,
+                MediaKey = Bytes(file.MediaKey),
+                FileSha256 = Bytes(file.FileSha256),
+                FileEncSha256 = Bytes(file.FileEncSha256),
+                FileLength = file.FileLength,
+                MediaKeyTimestamp = Now
+            }
+        }, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Sends a place on the map.</summary>
+    public Task<SentMessage> SendLocationAsync(string to, double latitude, double longitude, string? name = null, string? address = null,
+        CancellationToken cancellationToken = default)
+    {
+        var place = new Message.Types.LocationMessage { DegreesLatitude = latitude, DegreesLongitude = longitude };
+        if (name is not null)
+        {
+            place.Name = name;
+        }
+
+        if (address is not null)
+        {
+            place.Address = address;
+        }
+
+        return SendAsync(to, new Message { LocationMessage = place }, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>Pins a message at the top of the chat, for everyone: for 24 hours, 7 or 30 days.</summary>
+    public Task<SentMessage> PinMessageAsync(MessageReference message, TimeSpan duration, CancellationToken cancellationToken = default)
+    {
+        if (duration.TotalDays is not (1 or 7 or 30))
+        {
+            throw new ArgumentOutOfRangeException(nameof(duration), "WhatsApp pins for 1, 7 or 30 days.");
+        }
+
+        return SendPinAsync(message, Message.Types.PinInChatMessage.Types.Type.PinForAll, (uint)duration.TotalSeconds, cancellationToken);
+    }
+
+    public Task<SentMessage> UnpinMessageAsync(MessageReference message, CancellationToken cancellationToken = default) =>
+        SendPinAsync(message, Message.Types.PinInChatMessage.Types.Type.UnpinForAll, 0, cancellationToken);
+
+    private Task<SentMessage> SendPinAsync(MessageReference message, Message.Types.PinInChatMessage.Types.Type type, uint seconds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return SendAsync(message.Chat, new Message
+        {
+            PinInChatMessage = new() { Key = message.ToKey(), Type = type, SenderTimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() },
+            MessageContextInfo = new() { MessageAddOnDurationInSecs = seconds }
+        }, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// Makes the messages of a chat with one person disappear after some time; zero stops it. For a group, use
+    /// <see cref="ChangeGroupAsync"/>.
+    /// </summary>
+    public Task<SentMessage> SetDisappearingAsync(string person, TimeSpan after, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(person);
+        if (Jid.IsGroup(person))
+        {
+            throw new ArgumentException("Change the settings of the group.", nameof(person));
+        }
+
+        return SendAsync(person, new Message
+        {
+            ProtocolMessage = new()
+            {
+                Type = Message.Types.ProtocolMessage.Types.Type.EphemeralSetting,
+                EphemeralExpiration = checked((uint)after.TotalSeconds),
+                EphemeralSettingTimestamp = Now,
+                DisappearingMode = new()
+                {
+                    Initiator = DisappearingMode.Types.Initiator.ChangedInChat,
+                    Trigger = DisappearingMode.Types.Trigger.Unknown
+                }
+            }
+        }, cancellationToken: cancellationToken);
+    }
+
     /// <summary>Reacts to a message with an emoji; an empty one takes the reaction back.</summary>
     public Task<SentMessage> SendReactionAsync(MessageReference message, string emoji, CancellationToken cancellationToken = default)
     {
@@ -184,7 +282,7 @@ public sealed partial class WhatsAppClient
         ArgumentNullException.ThrowIfNull(secret);
         ArgumentNullException.ThrowIfNull(options);
         return DoAsync(HttpMethod.Post, "v1/polls/vote",
-            Json(new(poll.Chat, poll.Id, poll.Sender, secret, options), WireJson.Default.VoteRequest), cancellationToken);
+            Json(new(poll.Chat, poll.Id, poll.Author, secret, options), WireJson.Default.VoteRequest), cancellationToken);
     }
 
     /// <summary>Tells who wrote them that messages were read.</summary>
@@ -194,6 +292,15 @@ public sealed partial class WhatsAppClient
         ArgumentException.ThrowIfNullOrWhiteSpace(chat);
         ArgumentNullException.ThrowIfNull(ids);
         return DoAsync(HttpMethod.Post, "v1/messages/read", Json(new(chat, sender ?? "", ids), WireJson.Default.ReadRequest), cancellationToken);
+    }
+
+    /// <summary>Tells who sent them that voice messages were heard.</summary>
+    /// <param name="sender">Who sent them; needed in a group.</param>
+    public Task MarkPlayedAsync(string chat, IReadOnlyList<string> ids, string? sender = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(chat);
+        ArgumentNullException.ThrowIfNull(ids);
+        return DoAsync(HttpMethod.Post, "v1/messages/played", Json(new(chat, sender ?? "", ids), WireJson.Default.ReadRequest), cancellationToken);
     }
 
     public Task<string> GenerateMessageIdAsync(CancellationToken cancellationToken = default) =>

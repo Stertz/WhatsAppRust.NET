@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use whatsapp_rust::types::events::{Event, InboundMessage, MarkChatAsReadUpdate, UnavailableType};
 use whatsapp_rust::types::message::{MessageInfo, MessageSource};
 use whatsapp_rust::types::presence::{ChatActivity, PresenceStatus, ReceiptType};
+use whatsapp_rust::wacore::stanza::groups::{GroupNotificationAction as Change, GroupParticipantInfo};
 use whatsapp_rust::wacore::types::call::{CallAction, ElsewhereOutcome, IncomingCall};
 use whatsapp_rust::wacore_binary::JidExt as _;
 use whatsapp_rust::waproto::protobuf::Message as _;
@@ -242,6 +243,61 @@ pub fn translate(event: &Event) -> Vec<Signal> {
                 "Timestamp": moment(x.timestamp),
             }),
         )],
+        Event::GroupUpdate(x) => vec![Signal::new(
+            "Group",
+            with(
+                json!({
+                    "JID": x.group_jid.to_string(),
+                    "By": text(x.participant.as_ref()),
+                    "ByAlt": text(x.participant_pn.as_ref()),
+                    "Timestamp": moment(x.timestamp),
+                    "Change": x.action.tag_name(),
+                }),
+                group_change(&x.action),
+            ),
+        )],
+        Event::PictureUpdate(x) => vec![Signal::new(
+            "Picture",
+            json!({
+                "JID": x.jid.to_string(),
+                "By": text(x.author.as_ref()),
+                "PictureID": x.picture_id,
+                "Removed": x.removed,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::UserAboutUpdate(x) => vec![Signal::new(
+            "About",
+            json!({ "JID": x.jid.to_string(), "Text": x.status, "Timestamp": moment(x.timestamp) }),
+        )],
+        Event::LabelEditUpdate(x) => vec![Signal::new(
+            "Label",
+            json!({
+                "ID": x.label_id,
+                "Timestamp": moment(x.timestamp),
+                "Action": protobuf("WASyncAction.LabelEditAction", &x.action.encode_to_vec()),
+            }),
+        )],
+        Event::LabelAssociationUpdate(x) => {
+            vec![labeled(&x.label_id, &x.chat_jid, None, x.action.labeled, x.timestamp)]
+        }
+        Event::MessageLabelAssociationUpdate(x) => {
+            vec![labeled(&x.label_id, &x.chat_jid, Some(&x.message_id), x.action.labeled, x.timestamp)]
+        }
+        Event::QuickReplyUpdate(x) => vec![Signal::new(
+            "QuickReply",
+            json!({
+                "ID": x.id,
+                "Timestamp": moment(x.timestamp),
+                "Action": protobuf("WASyncAction.QuickReplyAction", &x.action.encode_to_vec()),
+            }),
+        )],
+        Event::Connected(_) => vec![Signal::new("Connection", json!({ "IsConnected": true }))],
+        Event::Disconnected(_) => vec![Signal::new("Connection", json!({ "IsConnected": false }))],
+        Event::StreamReplaced(_) => vec![Signal::new("Replaced", json!({}))],
+        Event::TemporaryBan(x) => {
+            vec![Signal::new("TemporaryBan", json!({ "Reason": x.code.to_string(), "Seconds": x.expire.as_secs() }))]
+        }
         Event::IncomingCall(call) => calls(call),
         // A call the phone missed while this device was away: it rang and ended.
         Event::MissedCall(x) => vec![
@@ -269,6 +325,45 @@ pub fn translate(event: &Event) -> Vec<Signal> {
             [named(&failed.fatal, "refused"), named(&failed.retryable, "interrupted")].concat()
         }
         _ => vec![],
+    }
+}
+
+fn labeled(label: &str, chat: &Jid, message: Option<&str>, on: Option<bool>, at: Timestamp) -> Signal {
+    Signal::new(
+        "Labeled",
+        json!({
+            "LabelID": label,
+            "ChatJID": chat.to_string(),
+            "MessageID": message,
+            "On": on.unwrap_or(false),
+            "Timestamp": moment(at),
+        }),
+    )
+}
+
+/// What a change of a group carries. The name of the change says how to read it.
+fn group_change(action: &Change) -> Value {
+    let people = |list: &[GroupParticipantInfo]| {
+        let person =
+            |x: &GroupParticipantInfo| json!({ "JID": x.jid.to_string(), "Alt": text(x.phone_number.as_ref()) });
+        json!({ "People": list.iter().map(person).collect::<Vec<_>>() })
+    };
+    match action {
+        Change::Add { participants, .. }
+        | Change::Remove { participants, .. }
+        | Change::Promote { participants, .. }
+        | Change::Demote { participants, .. }
+        | Change::Modify { participants, .. } => people(participants),
+        Change::CreatedMembershipRequests { requests, .. } => people(requests),
+        Change::RevokedMembershipRequests { participants, .. } => {
+            json!({ "People": participants.iter().map(|x| json!({ "JID": x.to_string(), "Alt": "" })).collect::<Vec<_>>() })
+        }
+        Change::Subject { subject, .. } => json!({ "Text": subject }),
+        Change::Description { description, .. } => json!({ "Text": description }),
+        Change::MemberAddMode { mode, .. } => json!({ "Text": mode }),
+        Change::MembershipApprovalMode { enabled, .. } => json!({ "On": enabled }),
+        Change::Ephemeral { expiration, .. } => json!({ "Seconds": expiration }),
+        _ => json!({}),
     }
 }
 
@@ -420,6 +515,17 @@ mod tests {
         ))
     }
 
+    fn changed(action: Change) -> GroupUpdate {
+        GroupUpdate::builder()
+            .group_jid(jid(GROUP))
+            .participant(jid("88@lid"))
+            .participant_pn(jid(PHONE))
+            .timestamp(at())
+            .is_lid_addressing_mode(true)
+            .action(Box::new(action))
+            .build()
+    }
+
     /// One example of everything the app reads, built with the types of the library.
     fn examples() -> Vec<Signal> {
         let mut history = wa::HistorySync::default();
@@ -456,6 +562,12 @@ mod tests {
         let mut sticker = wa::sync_action_value::StickerAction::default();
         (sticker.is_favorite, sticker.mimetype) = (Some(true), Some("image/webp".into()));
         (sticker.direct_path, sticker.media_key) = (Some("/v/sticker".into()), Some(vec![7; 32]));
+        let mut label = wa::sync_action_value::LabelEditAction::default();
+        (label.name, label.color) = (Some("Orçamento".into()), Some(3));
+        let mut association = wa::sync_action_value::LabelAssociationAction::default();
+        association.labeled = Some(true);
+        let mut reply = wa::sync_action_value::QuickReplyAction::default();
+        (reply.shortcut, reply.message) = (Some("oi".into()), Some("Olá, tudo bem?".into()));
         let sticker_hash = STANDARD.encode([9; 32]);
         let id = String::from("C1");
         let creator = jid(PRIVATE);
@@ -573,6 +685,68 @@ mod tests {
                 "C3".into(),
                 at(),
                 ElsewhereOutcome::Rejected,
+            )),
+            Event::GroupUpdate(changed(Change::add(
+                vec![GroupParticipantInfo::builder().jid(creator.clone()).phone_number(jid(PHONE)).build()],
+                None,
+            ))),
+            Event::GroupUpdate(changed(Change::description("D1".into(), Some("Só avisos".into())))),
+            Event::GroupUpdate(changed(Change::Announce)),
+            Event::GroupUpdate(changed(Change::ephemeral(86_400, None))),
+            Event::PictureUpdate(
+                PictureUpdate::builder()
+                    .jid(jid(GROUP))
+                    .author(creator.clone())
+                    .timestamp(at())
+                    .removed(false)
+                    .picture_id("5".into())
+                    .build(),
+            ),
+            Event::UserAboutUpdate(
+                UserAboutUpdate::builder().jid(jid(PHONE)).status("Ocupada".into()).timestamp(at()).build(),
+            ),
+            Event::LabelEditUpdate(
+                LabelEditUpdate::builder()
+                    .label_id("4".into())
+                    .timestamp(at())
+                    .action(Box::new(label))
+                    .from_full_sync(false)
+                    .build(),
+            ),
+            Event::LabelAssociationUpdate(
+                LabelAssociationUpdate::builder()
+                    .label_id("4".into())
+                    .chat_jid(jid(PHONE))
+                    .timestamp(at())
+                    .action(Box::new(association.clone()))
+                    .from_full_sync(false)
+                    .build(),
+            ),
+            Event::MessageLabelAssociationUpdate(
+                MessageLabelAssociationUpdate::builder()
+                    .label_id("4".into())
+                    .chat_jid(jid(PHONE))
+                    .message_id("M1".into())
+                    .timestamp(at())
+                    .action(Box::new(association))
+                    .from_full_sync(false)
+                    .build(),
+            ),
+            Event::QuickReplyUpdate(
+                QuickReplyUpdate::builder()
+                    .id("1".into())
+                    .timestamp(at())
+                    .action(Box::new(reply))
+                    .from_full_sync(false)
+                    .build(),
+            ),
+            Event::Connected(Connected::builder().build()),
+            Event::StreamReplaced(StreamReplaced::builder().build()),
+            Event::TemporaryBan(Box::new(
+                TemporaryBan::builder()
+                    .code(TempBanReason::BlockedByUsers)
+                    .expire(std::time::Duration::from_secs(3600))
+                    .build(),
             )),
             Event::AppStateSyncFailed(
                 AppStateSyncFailed::builder()

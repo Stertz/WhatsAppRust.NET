@@ -6,7 +6,7 @@ namespace WhatsAppRust.NET;
 internal sealed record EventFrame(uint HandlerId, ulong Sequence, string? Type, JsonElement Data);
 internal sealed record EventResult(uint HandlerId, ulong Sequence, bool Success);
 internal sealed record SendRequest(string Recipient, byte[] Message, SendOptions Options);
-internal sealed record SendOptions(string? Id);
+internal sealed record SendOptions(string? Id, bool Forward);
 internal sealed record ReadRequest(string ChatJid, string SenderJid, IReadOnlyList<string> Ids);
 internal sealed record HistoryRequest(string ChatJid, string Id, bool IsFromMe, DateTimeOffset Timestamp, int Count);
 internal sealed record VoteRequest(string ChatJid, string Id, string? CreatorJid, byte[] Secret, IReadOnlyList<string> Options);
@@ -25,6 +25,16 @@ internal sealed record ParticipantsRequest(IReadOnlyList<string> Participants, s
 internal sealed record AppStateRequest(string Type, IReadOnlyList<AppStateChange> Mutations);
 internal sealed record CollectionRequest(string Name, bool FullSync);
 internal sealed record RejectCallRequest(string CallerJid, string CallId);
+internal sealed record CallLinkRequest(bool Video);
+internal sealed record OpenVoteRequest(string PollId, string? CreatorJid, string VoterJid, byte[] Secret, byte[] Payload, byte[] Iv);
+internal sealed record JoinRequest(string Code);
+internal sealed record MembershipAnswer(IReadOnlyList<string> Participants, bool Approve);
+internal sealed record TextRequest(string Text);
+internal sealed record SecondsRequest(uint Seconds);
+internal sealed record ContactRequest(string Jid, string FullName, string? FirstName, bool OnPhone);
+internal sealed record LabelRequest(string Id, string Name, int Color);
+internal sealed record UseLabelRequest(string Id, string ChatJid, string? MessageId, bool On);
+internal sealed record QuickReplyRequest(string Id, string Shortcut, string Message, IReadOnlyList<string> Keywords);
 
 // The requests and answers are in camel case and the events in Pascal case, as WhatsApp clients name them.
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
@@ -69,4 +79,23 @@ internal sealed record RejectCallRequest(string CallerJid, string CallId);
 [JsonSerializable(typeof(AppStateRequest))]
 [JsonSerializable(typeof(CollectionRequest))]
 [JsonSerializable(typeof(RejectCallRequest))]
+[JsonSerializable(typeof(CallLinkRequest))]
+[JsonSerializable(typeof(OpenVoteRequest))]
+[JsonSerializable(typeof(byte[][]))]
+[JsonSerializable(typeof(JoinRequest))]
+[JsonSerializable(typeof(JoinedGroup))]
+[JsonSerializable(typeof(GroupSettings))]
+[JsonSerializable(typeof(GroupChange))]
+[JsonSerializable(typeof(MembershipRequest[]))]
+[JsonSerializable(typeof(MembershipAnswer))]
+[JsonSerializable(typeof(TextRequest))]
+[JsonSerializable(typeof(SecondsRequest))]
+[JsonSerializable(typeof(Profile))]
+[JsonSerializable(typeof(ContactRequest))]
+[JsonSerializable(typeof(LabelRequest))]
+[JsonSerializable(typeof(UseLabelRequest))]
+[JsonSerializable(typeof(ChatLabel[]))]
+[JsonSerializable(typeof(QuickReplyRequest))]
+[JsonSerializable(typeof(BusinessProfile))]
+[JsonSerializable(typeof(CatalogPage))]
 internal sealed partial class WireJson : JsonSerializerContext;

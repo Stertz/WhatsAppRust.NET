@@ -49,9 +49,22 @@ public sealed partial class WhatsAppClient : IDisposable
     /// devices, and the last item says how it ended. After <see cref="PairingState.Success"/> the session is connecting.
     /// After any other end, start the bridge again to try again.
     /// </summary>
-    public async IAsyncEnumerable<PairingUpdate> PairAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<PairingUpdate> PairAsync(CancellationToken cancellationToken = default) => ReadPairingAsync("v1/pair", cancellationToken);
+
+    /// <summary>
+    /// Links the number of a phone with a code to type in it, under linked devices, instead of a QR code. The items are the
+    /// same of <see cref="PairAsync"/>, with one <see cref="PairingState.Code"/>.
+    /// </summary>
+    /// <param name="phone">The number with its country code.</param>
+    public IAsyncEnumerable<PairingUpdate> PairWithPhoneAsync(string phone, CancellationToken cancellationToken = default)
     {
-        await foreach (var update in ReadLinesAsync(HttpMethod.Post, "v1/pair", WireJson.Default.PairingUpdate, cancellationToken).ConfigureAwait(false))
+        ArgumentException.ThrowIfNullOrWhiteSpace(phone);
+        return ReadPairingAsync($"v1/pair?phone={Uri.EscapeDataString(phone)}", cancellationToken);
+    }
+
+    private async IAsyncEnumerable<PairingUpdate> ReadPairingAsync(string path, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var update in ReadLinesAsync(HttpMethod.Post, path, WireJson.Default.PairingUpdate, cancellationToken).ConfigureAwait(false))
         {
             yield return update;
             if (update.State != PairingState.Code)

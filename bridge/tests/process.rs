@@ -90,6 +90,10 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
     assert_eq!(bridge.call("GET", "/v1/contacts", ""), (200, "[]".into()));
     assert_eq!(bridge.call("POST", "/v1/messages/generate-id", "").0, 200);
 
+    let nobody = r#"{"lid":null,"name":null,"phoneNumber":null}"#;
+    assert_eq!(bridge.call("GET", "/v1/profile", ""), (200, nobody.into()));
+    assert_eq!(bridge.call("GET", "/v1/labels", ""), (200, "[]".into()));
+
     let chat = "1555550100000@s.whatsapp.net";
     let key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
     // The bodies are the ones the app sends. Each is understood, and refused only for the missing connection.
@@ -164,6 +168,30 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
         ("POST", "/v1/presence", r#"{"state":"available"}"#.into()),
         ("POST", "/v1/chats/presence", format!(r#"{{"chatJid":"{chat}","state":"composing","media":"audio"}}"#)),
         ("POST", "/v1/calls/reject", r#"{"callerJid":"77@lid","callId":"C1"}"#.into()),
+        ("PUT", "/v1/groups/settings?jid=444%40g.us", r#"{"name":"Obra","onlyAdminsSend":true}"#.into()),
+        ("GET", "/v1/groups/invite?jid=444%40g.us", String::new()),
+        ("POST", "/v1/groups/invite?jid=444%40g.us", String::new()),
+        ("GET", "/v1/groups/invite/info?code=AbC123", String::new()),
+        ("POST", "/v1/groups/join", r#"{"code":"https://chat.whatsapp.com/AbC123"}"#.into()),
+        ("GET", "/v1/groups/requests?jid=444%40g.us", String::new()),
+        ("POST", "/v1/groups/requests?jid=444%40g.us", r#"{"participants":["77@lid"],"approve":true}"#.into()),
+        ("DELETE", "/v1/groups/photo?jid=444%40g.us", String::new()),
+        ("PUT", "/v1/profile/name", r#"{"text":"Ana"}"#.into()),
+        ("PUT", "/v1/profile/about", r#"{"text":""}"#.into()),
+        ("DELETE", "/v1/profile/photo", String::new()),
+        ("PUT", "/v1/profile/disappearing", r#"{"seconds":86400}"#.into()),
+        ("PUT", "/v1/contacts", format!(r#"{{"jid":"{chat}","fullName":"Ana","firstName":null,"onPhone":true}}"#)),
+        ("DELETE", "/v1/contacts?jid=1555550100000%40s.whatsapp.net", String::new()),
+        ("POST", "/v1/users/presence/unsubscribe", format!(r#"{{"jid":"{chat}"}}"#)),
+        ("POST", "/v1/messages/played", format!(r#"{{"chatJid":"{chat}","senderJid":"","ids":["M1"]}}"#)),
+        ("POST", "/v1/calls/link", r#"{"video":false}"#.into()),
+        ("GET", "/v1/business/profile?jid=77%40lid", String::new()),
+        ("GET", "/v1/business/catalog?jid=77%40lid&after=x", String::new()),
+        ("PUT", "/v1/labels", r#"{"id":"4","name":"Orçamento","color":3}"#.into()),
+        ("DELETE", "/v1/labels?id=4", String::new()),
+        ("PUT", "/v1/labels/use", format!(r#"{{"id":"4","chatJid":"{chat}","messageId":null,"on":true}}"#)),
+        ("PUT", "/v1/quick-replies", r#"{"id":"1","shortcut":"oi","message":"Olá"}"#.into()),
+        ("DELETE", "/v1/quick-replies?id=1", String::new()),
     ] {
         let (status, answer) = bridge.call(method, path, &body);
         assert_eq!(status, 409, "{method} {path}: {answer}");
@@ -174,6 +202,13 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
         ("/v1/presence", r#"{"state":"away"}"#),
         ("/v1/groups", r#"{"name":" ","participants":["1@s.whatsapp.net"]}"#),
         ("/v1/groups/leave", r#"{"jid":"1@s.whatsapp.net"}"#),
+        ("/v1/pair?phone=0123", ""),
+        ("/v1/groups/join", r#"{"code":"not a link"}"#),
+        ("/v1/groups/invite?jid=1%40s.whatsapp.net", ""),
+        (
+            "/v1/polls/open-vote",
+            r#"{"pollId":"P1","creatorJid":"77@lid","voterJid":"88@lid","secret":"AQ==","payload":"AQ==","iv":"AQ=="}"#,
+        ),
         ("/v1/polls/vote", r#"{"chatJid":"444@g.us","id":"P1","secret":"AQ==","options":[]}"#),
     ] {
         assert_eq!(bridge.call("POST", path, body).0, 400, "{path}");

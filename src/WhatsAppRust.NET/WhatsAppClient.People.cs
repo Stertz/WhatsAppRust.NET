@@ -41,6 +41,17 @@ public sealed partial class WhatsAppClient
     public Task SubscribePresenceAsync(string jid, CancellationToken cancellationToken = default) =>
         DoAsync(HttpMethod.Post, "v1/users/presence/subscribe", Json(new(jid), WireJson.Default.JidRequest), cancellationToken);
 
+    public Task UnsubscribePresenceAsync(string jid, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Post, "v1/users/presence/unsubscribe", Json(new(jid), WireJson.Default.JidRequest), cancellationToken);
+
+    /// <summary>Saves a phone number in the address book of the account, or changes its name.</summary>
+    /// <param name="onPhone">Also saves it in the address book of the phone.</param>
+    public Task SaveContactAsync(string jid, string fullName, string? firstName = null, bool onPhone = false, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Put, "v1/contacts", Json(new(jid, fullName, firstName, onPhone), WireJson.Default.ContactRequest), cancellationToken);
+
+    public Task RemoveContactAsync(string jid, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Delete, At("v1/contacts", jid), null, cancellationToken);
+
     /// <summary>Shows this account as online or not. While it is online, the phone does not notify new messages.</summary>
     public Task SetPresenceAsync(bool online, CancellationToken cancellationToken = default) =>
         DoAsync(HttpMethod.Post, "v1/presence", Json(new(online ? "available" : "unavailable"), WireJson.Default.PresenceRequest), cancellationToken);
@@ -52,6 +63,25 @@ public sealed partial class WhatsAppClient
         return DoAsync(HttpMethod.Post, "v1/chats/presence", Json(new(chat, state == TypingState.Paused ? "paused" : "composing",
             state == TypingState.Recording ? "audio" : ""), WireJson.Default.TypingRequest), cancellationToken);
     }
+
+    /// <summary>The number, the private id and the name of the linked account, without asking WhatsApp. Empty before linking.</summary>
+    public Task<Profile> GetProfileAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/profile", null, WireJson.Default.Profile, cancellationToken);
+
+    /// <summary>Changes the name people without this number in the address book see.</summary>
+    public Task SetNameAsync(string name, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Put, "v1/profile/name", Json(new(name), WireJson.Default.TextRequest), cancellationToken);
+
+    /// <summary>Changes the about text; an empty one takes it away.</summary>
+    public Task SetAboutAsync(string text, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Put, "v1/profile/about", Json(new(text), WireJson.Default.TextRequest), cancellationToken);
+
+    public Task RemoveProfilePictureAsync(CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Delete, "v1/profile/photo", null, cancellationToken);
+
+    /// <summary>Makes the messages of new chats disappear after some time; zero stops it.</summary>
+    public Task SetDefaultDisappearingAsync(TimeSpan after, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Put, "v1/profile/disappearing", Json(new(checked((uint)after.TotalSeconds)), WireJson.Default.SecondsRequest), cancellationToken);
 
     /// <summary>What WhatsApp says about the linked number.</summary>
     public Task<Account> GetAccountAsync(CancellationToken cancellationToken = default) =>

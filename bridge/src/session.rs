@@ -167,6 +167,8 @@ impl EventHandler for Hooks {
             Event::PairingQrCode(qr) => {
                 let _ = shared.pairing.send(Pairing::Code { code: qr.code.clone(), valid_for: qr.timeout });
             }
+            // While a code to type is valid the connection goes on without QR codes.
+            Event::PairingQrCodesExhausted(over) if !over.disconnected => {}
             Event::PairingQrCodesExhausted(_) => {
                 let _ = shared.pairing.send(Pairing::Expired);
             }
@@ -177,7 +179,10 @@ impl EventHandler for Hooks {
             Event::PairError(_) | Event::QrScannedWithoutMultidevice(_) => {
                 let _ = shared.pairing.send(Pairing::Failed);
             }
-            Event::LoggedOut(_) => shared.unlink(),
+            Event::LoggedOut(_) => {
+                shared.unlink();
+                shared.feed.push(Signal::new("LoggedOut", json!({})));
+            }
             Event::ServerAck(ack) => {
                 let waiting = shared.acks.lock().unwrap_or_else(|x| x.into_inner()).remove(&ack.id);
                 if let Some(waiting) = waiting {

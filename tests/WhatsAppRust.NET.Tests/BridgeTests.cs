@@ -28,6 +28,9 @@ public sealed class BridgeTests : IDisposable
         const string ana = "15550100@s.whatsapp.net";
         Func<Task>[] operations =
         [
+            () => bridge.Client.ChangeGroupAsync("444@g.us", new() { Description = "", AdminsApprove = true }, Ct), () => bridge.Client.JoinGroupAsync("AbC", Ct),
+            () => bridge.Client.ForwardAsync(ana, new() { Conversation = "hi" }, Ct), () => bridge.Client.GetCatalogAsync(ana, cancellationToken: Ct),
+            () => bridge.Client.SaveQuickReplyAsync("1", "hi", "Hello", cancellationToken: Ct), () => bridge.Client.SetLabelAsync("4", ana, true, cancellationToken: Ct),
             () => bridge.Client.ConnectAsync(Ct), () => bridge.Client.LogoutAsync(Ct), () => bridge.Client.SendTextAsync(ana, "hi", cancellationToken: Ct),
             () => bridge.Client.UploadAsync([1], MediaKind.Document, Ct), () => bridge.Client.GetGroupsAsync(Ct), () => bridge.Client.GetPictureAsync(ana, cancellationToken: Ct),
             () => bridge.Client.MarkReadAsync(ana, ["M1"], cancellationToken: Ct), () => bridge.Client.SetTypingAsync(ana, TypingState.Recording, Ct),
@@ -40,6 +43,24 @@ public sealed class BridgeTests : IDisposable
         {
             Assert.True((await Assert.ThrowsAsync<WhatsAppException>(operation)).IsDisconnected);
         }
+    }
+
+    [Fact]
+    public async Task AVoteIsOpenedByTheBridgeWithoutAConnection()
+    {
+        await using var bridge = await StartAsync();
+        var messages = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "events.ndjson")).Select(line =>
+        {
+            using var parsed = System.Text.Json.JsonDocument.Parse(line);
+            return new WhatsAppEvent(parsed.RootElement.GetProperty("type").GetString()!, parsed.RootElement.GetProperty("data").Clone()).GetMessage();
+        }).OfType<IncomingMessage>().ToArray();
+        var poll = messages.Select(x => x.GetPoll()).OfType<Poll>().Single();
+        var vote = messages.Single(x => x.Content.PollUpdateMessage is not null);
+        // The poll the vote is for has the same options and secret, and is of the account.
+        poll = poll with { Reference = new("444@g.us", "P1", false, "88@lid") };
+        Assert.Equal(["Massa"], await bridge.Client.OpenVoteAsync(poll, vote, Ct));
+        var wrong = poll with { Secret = new byte[32] };
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await Assert.ThrowsAsync<WhatsAppException>(() => bridge.Client.OpenVoteAsync(wrong, vote, Ct))).StatusCode);
     }
 
     [Fact]
