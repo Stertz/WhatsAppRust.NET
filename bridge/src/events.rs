@@ -648,6 +648,8 @@ mod tests {
             )
             .is_from_me(false)
             .build();
+        let mut no_theme = theme.clone();
+        (no_theme.clear_theme, no_theme.theme) = (true, None);
         let events = [
             Event::UndecryptableMessage(
                 UndecryptableMessage::builder()
@@ -838,8 +840,8 @@ mod tests {
             Event::ScheduledMessagePosted(
                 ScheduledMessagePosted::builder().reveal_key_id("K1".into()).status("SUCCESS".into()).build(),
             ),
-            Event::ChatThemeUpdate(Box::new(theme.clone())),
-            Event::ChatThemeUpdate(Box::new(ChatThemeUpdate { clear_theme: true, theme: None, ..theme })),
+            Event::ChatThemeUpdate(Box::new(theme)),
+            Event::ChatThemeUpdate(Box::new(no_theme)),
             Event::AppStateSyncFailed(
                 AppStateSyncFailed::builder()
                     .fatal(vec!["regular_low".into()])
