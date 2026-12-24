@@ -9,6 +9,7 @@ mod directory;
 mod events;
 mod feed;
 mod groups;
+mod scheduled;
 mod session;
 mod stories;
 

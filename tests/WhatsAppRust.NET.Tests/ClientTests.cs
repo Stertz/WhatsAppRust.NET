@@ -279,6 +279,65 @@ public sealed class ClientTests
     }
 
     [Fact]
+    public async Task AMessageIsLeftForLaterAndTakenBack()
+    {
+        _bridge.On("POST /v1/messages/scheduled", """{"id":"M9","keyId":"K1","key":"AQI=","isConfirmed":true}""")
+            .On("POST /v1/messages/scheduled/cancel", status: HttpStatusCode.NoContent);
+        var at = new DateTimeOffset(2030, 1, 2, 3, 4, 5, 600, TimeSpan.FromHours(-3));
+        var scheduled = await _client.ScheduleAsync(Team, "Bom dia", at, Ct);
+        var request = _bridge.Json();
+        Assert.Equal((Team, at.ToUnixTimeSeconds()), (request.GetProperty("recipient").GetString(), request.GetProperty("sendAt").GetInt64()));
+        Assert.Equal("Bom dia", Message.Parser.ParseFrom(request.GetProperty("message").GetBytesFromBase64()).Conversation);
+        Assert.Equal((new MessageReference(Team, "M9", true), "K1", true), (scheduled.Reference, scheduled.KeyId, scheduled.IsConfirmed));
+        Assert.Equal(at.AddMilliseconds(-600), scheduled.SendAt);
+        Assert.Equal([1, 2], scheduled.Key);
+        await _client.CancelScheduledAsync(scheduled, Ct);
+        Assert.Equal("""{"chatJid":"444@g.us","id":"M9","keyId":"K1"}""", _bridge.Json().GetRawText());
+    }
+
+    [Fact]
+    public async Task TheThemeOfAChatIsChangedForEveryone()
+    {
+        _bridge.On("POST /v1/messages/raw", Sent).On("POST /v1/media/upload?type=WhatsApp%20Chat%20Wallpaper%20Keys", Uploaded);
+        Message.Types.ChatThemeSetting Theme()
+        {
+            Assert.Equal(Message.Types.ProtocolMessage.Types.Type.ChatThemeSetting, SentMessage().ProtocolMessage.Type);
+            Assert.True(SentMessage().ProtocolMessage.ChatThemeSetting.SettingTimestampMs > 0);
+            return SentMessage().ProtocolMessage.ChatThemeSetting;
+        }
+
+        await _client.SetThemeAsync(Team, "Royal-Blue@Tonal", Wallpaper.Stock("00002", 0.5f), Ct);
+        Assert.Equal(("Royal-Blue@Tonal", "00002", 0.5f), (Theme().ColorSchemeId, Theme().StockImage.StockImageId, Theme().StockImage.DimLevel));
+        await _client.SetThemeAsync(Ana, null, Wallpaper.Color(0xFFFFFFFF, 0xFF000000), Ct);
+        Assert.Equal((false, 0xFFFFFFFF, 0xFF000000), (Theme().HasColorSchemeId, Theme().SolidColor.BackgroundLightArgb, Theme().SolidColor.BackgroundDarkArgb));
+        await _client.SetThemeAsync(Private, null, Wallpaper.Animated("7"), Ct);
+        Assert.Equal("7", Theme().AnimatedWallpaper.AnimatedWallpaperId);
+        await _client.SetThemeAsync(Private, null, Wallpaper.Usual(false), Ct);
+        Assert.False(Theme().DefaultWallpaper.IsDoodleEnabled);
+        await _client.SetThemePictureAsync(Ana, [9], dim: 0.2f, cancellationToken: Ct);
+        Assert.Equal(("/v/1", 0.2f), (Theme().CustomImage.DirectPath, Theme().CustomImage.DimLevel));
+        await _client.ClearThemeAsync(Ana, Ct);
+        Assert.True(Theme().ClearTheme);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _client.SetThemeAsync(Ana, " ", cancellationToken: Ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => _client.ClearThemeAsync("1@newsletter", Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _client.SetThemePictureAsync(Ana, [9], dim: 2, cancellationToken: Ct));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Wallpaper.Stock("1", float.NaN));
+    }
+
+    [Fact]
+    public async Task TheLimitsOfTheAccountAreRead()
+    {
+        _bridge.On("GET /v1/account/restriction", """{"isActive":false,"kind":null,"endsAt":null}""")
+            .On("GET /v1/account/new-chats", """{"status":"FIRST_WARNING","limit":100,"used":80,"startedAt":null,"endsAt":"1970-01-01T00:00:00+00:00"}""");
+        Assert.Equal(new AccountRestriction(false, null, null), await _client.GetRestrictionAsync(Ct));
+        var limit = await _client.GetNewChatLimitAsync(Ct);
+        Assert.Equal(("FIRST_WARNING", 20ul, DateTimeOffset.UnixEpoch), (limit.Status, limit.Remaining, limit.EndsAt));
+        Assert.Equal(0ul, (limit with { Used = 120 }).Remaining);
+        Assert.Null((limit with { Limit = null }).Remaining);
+    }
+
+    [Fact]
     public async Task InvitationsAndBusinessesAreRead()
     {
         _bridge.On("GET /v1/groups/invite?jid=444%40g.us", "\"https://chat.whatsapp.com/A\"").On("POST /v1/groups/invite?jid=444%40g.us", "\"https://chat.whatsapp.com/B\"")

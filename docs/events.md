@@ -22,6 +22,10 @@
 | `LoggedOut` | The phone removed this device | no fields |
 | `Replaced` | Another copy of the session took over | no fields |
 | `TemporaryBan` | WhatsApp suspended the account for a while | `Reason`, `Seconds` |
+| `Restriction` | WhatsApp began or stopped to keep the account from starting chats | `GetRestriction()` |
+| `ScheduledRevealed` | The time of a scheduled message came. The message arrived before, as a `Message` with a `ScheduledKeyId` | `GetScheduledKey()`, to give to `IncomingMessage.Open` |
+| `ScheduledPosted` | WhatsApp posted a message scheduled by the account, or could not | `KeyID`, `WasPosted`, `Status` |
+| `Theme` | Someone changed the look of a chat for everyone in it | `JID`, `By`, `IsFromMe`, `Timestamp`, `Removed`, and `Theme` as `Message.Types.ChatThemeSetting`, null when removed |
 | `Star` | A message was starred or not | `ChatJID`, `MessageID`, `IsFromMe`, `Timestamp`, `Action` |
 | `DeleteForMe` | A message was deleted only for this account | `ChatJID`, `MessageID`, `IsFromMe`, `Timestamp` |
 | `FavoriteSticker`, `ForgetSticker` | A sticker became a favorite or not, or left the recent ones | `FileHash`, `Timestamp`, and `Action` for the first |

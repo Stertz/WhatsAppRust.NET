@@ -192,12 +192,23 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
         ("PUT", "/v1/labels/use", format!(r#"{{"id":"4","chatJid":"{chat}","messageId":null,"on":true}}"#)),
         ("PUT", "/v1/quick-replies", r#"{"id":"1","shortcut":"oi","message":"Olá"}"#.into()),
         ("DELETE", "/v1/quick-replies?id=1", String::new()),
+        ("GET", "/v1/account/restriction", String::new()),
+        ("GET", "/v1/account/new-chats", String::new()),
+        ("POST", "/v1/media/upload?type=WhatsApp%20Chat%20Wallpaper%20Keys", "bytes".into()),
+        (
+            "POST",
+            "/v1/messages/scheduled",
+            format!(r#"{{"recipient":"{chat}","message":"CgJvaQ==","sendAt":4102444800}}"#),
+        ),
+        ("POST", "/v1/messages/scheduled/cancel", format!(r#"{{"chatJid":"{chat}","id":"M1","keyId":"K1"}}"#)),
     ] {
         let (status, answer) = bridge.call(method, path, &body);
         assert_eq!(status, 409, "{method} {path}: {answer}");
     }
     for (path, body) in [
         ("/v1/messages/raw", r#"{"recipient":"nobody","message":"CgJvaQ=="}"#),
+        ("/v1/messages/scheduled", r#"{"recipient":"77@lid","message":"","sendAt":4102444800}"#),
+        ("/v1/messages/scheduled/cancel", r#"{"chatJid":"77@lid","id":"M1","keyId":""}"#),
         ("/v1/app-state/send", r#"{"type":"regular_low","mutations":[{"index":["other"],"version":1,"value":""}]}"#),
         ("/v1/presence", r#"{"state":"away"}"#),
         ("/v1/groups", r#"{"name":" ","participants":["1@s.whatsapp.net"]}"#),

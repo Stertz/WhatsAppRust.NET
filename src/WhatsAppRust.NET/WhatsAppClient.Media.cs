@@ -13,6 +13,7 @@ public sealed partial class WhatsAppClient
             MediaKind.Video => "Video",
             MediaKind.Audio => "Audio",
             MediaKind.Document => "Document",
+            MediaKind.Wallpaper => "Chat%20Wallpaper",
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
         return ReadAsync(HttpMethod.Post, $"v1/media/upload?type=WhatsApp%20{name}%20Keys", Binary(content), WireJson.Default.UploadedMedia, cancellationToken);

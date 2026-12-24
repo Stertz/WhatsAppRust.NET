@@ -9,12 +9,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use whatsapp_rust::features::{CatalogOptions, PollVoteCiphertext, Price, Product, PushNameOutcome};
 use whatsapp_rust::voip::CallLinkMedia;
-use whatsapp_rust::wacore_binary::JidExt as _;
 use whatsapp_rust::{MessageId, PollError};
 
 use crate::api::{
     Answer, One, Read, Refusal, Shared, answer, bytes, connected, creator_or_self, done, failed, invalid, jid,
 };
+use crate::events;
 use crate::session::Session;
 
 pub fn routes() -> Router<Arc<Session>> {
@@ -24,6 +24,8 @@ pub fn routes() -> Router<Arc<Session>> {
         .route("/v1/profile/about", put(about))
         .route("/v1/profile/photo", delete(remove_photo))
         .route("/v1/profile/disappearing", put(disappearing))
+        .route("/v1/account/restriction", get(restriction))
+        .route("/v1/account/new-chats", get(new_chats))
         .route("/v1/contacts", put(save_contact).delete(remove_contact))
         .route("/v1/users/presence/unsubscribe", post(unfollow))
         .route("/v1/messages/played", post(played))
@@ -84,6 +86,30 @@ async fn disappearing(State(session): Shared, Json(asked): Json<Seconds>) -> Ans
     connected(&session)?;
     session.client.set_default_disappearing_mode(asked.seconds).await.map_err(failed)?;
     done()
+}
+
+/// Whether WhatsApp keeps the account from starting chats for a while.
+async fn restriction(State(session): Shared) -> Answer {
+    connected(&session)?;
+    let found = session.client.mex().fetch_reachout_timelock().await.map_err(failed)?;
+    answer(json!({
+        "isActive": found.is_active,
+        "kind": found.enforcement_type,
+        "endsAt": events::ends_at(&found),
+    }))
+}
+
+/// How many chats the account can still start, in the accounts WhatsApp limits.
+async fn new_chats(State(session): Shared) -> Answer {
+    connected(&session)?;
+    let found = session.client.mex().fetch_new_chat_message_capping_info().await.map_err(failed)?;
+    answer(json!({
+        "status": found.capping_status.as_ref().map(|x| x.as_str()),
+        "limit": found.total_quota,
+        "used": found.used_quota,
+        "startedAt": found.cycle_start_timestamp.and_then(events::seconds),
+        "endsAt": found.cycle_end_timestamp.and_then(events::seconds),
+    }))
 }
 
 #[derive(Deserialize)]

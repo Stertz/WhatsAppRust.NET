@@ -83,6 +83,14 @@ public sealed partial class WhatsAppClient
     public Task SetDefaultDisappearingAsync(TimeSpan after, CancellationToken cancellationToken = default) =>
         DoAsync(HttpMethod.Put, "v1/profile/disappearing", Json(new(checked((uint)after.TotalSeconds)), WireJson.Default.SecondsRequest), cancellationToken);
 
+    /// <summary>Whether WhatsApp keeps this account from starting chats for a while. The Restriction event tells when it changes.</summary>
+    public Task<AccountRestriction> GetRestrictionAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/account/restriction", null, WireJson.Default.AccountRestriction, cancellationToken);
+
+    /// <summary>How many chats this account can still start.</summary>
+    public Task<NewChatLimit> GetNewChatLimitAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/account/new-chats", null, WireJson.Default.NewChatLimit, cancellationToken);
+
     /// <summary>What WhatsApp says about the linked number.</summary>
     public Task<Account> GetAccountAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(HttpMethod.Get, "v1/account", null, WireJson.Default.Account, cancellationToken);

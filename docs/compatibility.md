@@ -2,7 +2,7 @@
 
 <!-- Written by tools/upstream-api from upstream-api.tsv. -->
 
-170 of the 376 methods and events an application can use are available, and 206 are not made yet. Another 113 are left out: they only make sense inside of the library.
+181 of the 376 methods and events an application can use are available, and 195 are not made yet. Another 113 are left out: they only make sense inside of the library.
 
 ## AppStateSettings (0/3)
 
@@ -53,9 +53,13 @@ Not yet: `clear_chat`, `clear_chat_with_options`, `delete_chat`, `lock_chat`, `s
 
 Not yet: `agents`, `agents_if_complete`, `assign_chat`, `assigned_agent`, `assigned_agent_if_complete`, `assigned_chats`, `assigned_chats_if_complete`, `readiness`, `unassign_chat`.
 
-## ChatThemes (0/3)
+## ChatThemes (3/3)
 
-Not yet: `clear`, `set`, `set_custom_image`.
+| whatsapp-rust | .NET |
+| --- | --- |
+| `clear` | `ClearThemeAsync` |
+| `set` | `SetThemeAsync` |
+| `set_custom_image` | `SetThemePictureAsync` |
 
 ## Chatstate (4/4)
 
@@ -136,7 +140,7 @@ Not yet: `create`, `create_subgroup`, `create_subgroup_with_options`, `deactivat
 
 Not yet: `find_by_username`.
 
-## Event (41/84)
+## Event (45/84)
 
 | whatsapp-rust | .NET |
 | --- | --- |
@@ -145,6 +149,7 @@ Not yet: `find_by_username`.
 | `BusinessStatusUpdate` | `BusinessName` |
 | `CallEndedElsewhere` | `CallAccept`, `CallReject` |
 | `ChatPresence` | `ChatPresence` |
+| `ChatThemeUpdate` | `Theme` |
 | `Connected` | `Connection` |
 | `ContactRemoved` | `Contact` |
 | `ContactUpdate` | `Contact` |
@@ -173,8 +178,11 @@ Not yet: `find_by_username`.
 | `Presence` | `Presence` |
 | `QrScannedWithoutMultidevice` | `PairAsync` |
 | `QuickReplyUpdate` | `QuickReply` |
+| `ReachoutTimelockUpdate` | `Restriction` |
 | `Receipt` | `Receipt` |
 | `RemoveRecentStickerUpdate` | `ForgetSticker` |
+| `ScheduledMessagePosted` | `ScheduledPosted` |
+| `ScheduledMessageRevealed` | `ScheduledRevealed` |
 | `ServerAck` | `SendAsync` |
 | `StarUpdate` | `Star` |
 | `StreamReplaced` | `Replaced` |
@@ -182,7 +190,7 @@ Not yet: `find_by_username`.
 | `UndecryptableMessage` | `ViewOnce` |
 | `UserAboutUpdate` | `About` |
 
-Not yet: `CallLogHistory`, `CallLogSync`, `ChatAssignmentUpdate`, `ChatThemeUpdate`, `ClearChatUpdate`, `ClientExpirationChanged`, `ClientOutdated`, `CompanionCodeRequest`, `ConnectFailure`, `ContactNumberChanged`, `ContactSyncRequested`, `ContactUpdated`, `DeleteChatUpdate`, `DeviceAgentUpdate`, `DeviceListUpdate`, `DisableLinkPreviewsUpdate`, `DisappearingModeChanged`, `FavoritesUpdate`, `FullHistorySyncOnDemandResponse`, `IdentityChange`, `LabelSublistUpdate`, `LockChatUpdate`, `NewsletterLiveUpdate`, `NoteEditUpdate`, `OfflineSyncCompleted`, `OfflineSyncInterrupted`, `OfflineSyncPreview`, `OwnUsernameUpdate`, `PairPasskeyConfirmation`, `PairPasskeyError`, `PairPasskeyRequest`, `PairingCodeRefresh`, `ReachoutTimelockUpdate`, `RetiredPushNameUpdate`, `ScheduledMessagePosted`, `ScheduledMessageRevealed`, `SelfPushNameUpdated`, `StatusPrivacyUpdate`, `StreamError`, `UnarchiveChatsSettingUpdate`, `UserStatusMuteUpdate`, `UsernameDelete`, `UsernameSet`.
+Not yet: `CallLogHistory`, `CallLogSync`, `ChatAssignmentUpdate`, `ClearChatUpdate`, `ClientExpirationChanged`, `ClientOutdated`, `CompanionCodeRequest`, `ConnectFailure`, `ContactNumberChanged`, `ContactSyncRequested`, `ContactUpdated`, `DeleteChatUpdate`, `DeviceAgentUpdate`, `DeviceListUpdate`, `DisableLinkPreviewsUpdate`, `DisappearingModeChanged`, `FavoritesUpdate`, `FullHistorySyncOnDemandResponse`, `IdentityChange`, `LabelSublistUpdate`, `LockChatUpdate`, `NewsletterLiveUpdate`, `NoteEditUpdate`, `OfflineSyncCompleted`, `OfflineSyncInterrupted`, `OfflineSyncPreview`, `OwnUsernameUpdate`, `PairPasskeyConfirmation`, `PairPasskeyError`, `PairPasskeyRequest`, `PairingCodeRefresh`, `RetiredPushNameUpdate`, `SelfPushNameUpdated`, `StatusPrivacyUpdate`, `StreamError`, `UnarchiveChatsSettingUpdate`, `UserStatusMuteUpdate`, `UsernameDelete`, `UsernameSet`.
 
 Left out: `DecryptedPayload`, `DirtyState`, `EncDecryptFailed`, `MexNotification`, `Notification`, `RawNode`, `SentFrame`.
 
@@ -243,9 +251,14 @@ Not yet: `guard`, `rebuild`, `view_all`, `write_label`.
 
 Not yet: `request_many`.
 
-## Mex (0/3)
+## Mex (2/3)
 
-Not yet: `fetch_new_chat_message_capping_info`, `fetch_reachout_timelock`, `get_username`.
+| whatsapp-rust | .NET |
+| --- | --- |
+| `fetch_new_chat_message_capping_info` | `GetNewChatLimitAsync` |
+| `fetch_reachout_timelock` | `GetRestrictionAsync` |
+
+Not yet: `get_username`.
 
 Left out: `execute`.
 
@@ -300,9 +313,12 @@ Not yet: `clear_text_status`, `set_text_status`.
 | `delete_quick_reply` | `DeleteQuickReplyAsync` |
 | `set_quick_reply` | `SaveQuickReplyAsync` |
 
-## Scheduled (0/2)
+## Scheduled (2/2)
 
-Not yet: `prepare`, `unschedule`.
+| whatsapp-rust | .NET |
+| --- | --- |
+| `prepare` | `ScheduleAsync` |
+| `unschedule` | `CancelScheduledAsync` |
 
 ## Signal (0/0)
 

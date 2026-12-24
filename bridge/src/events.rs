@@ -12,7 +12,7 @@ use whatsapp_rust::wacore::stanza::groups::{GroupNotificationAction as Change, G
 use whatsapp_rust::wacore::types::call::{CallAction, ElsewhereOutcome, IncomingCall};
 use whatsapp_rust::wacore_binary::JidExt as _;
 use whatsapp_rust::waproto::protobuf::Message as _;
-use whatsapp_rust::{Jid, Timestamp, time};
+use whatsapp_rust::{Jid, ReachoutTimelock, Timestamp, time};
 
 use crate::directory::Names;
 use crate::feed::Signal;
@@ -21,6 +21,16 @@ pub fn moment(at: Timestamp) -> String {
     DateTime::<Utc>::from_timestamp_millis(at.as_millis())
         .unwrap_or_default()
         .to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+/// The same for the seconds since 1970 WhatsApp writes in some answers.
+pub fn seconds(at: i64) -> Option<String> {
+    Some(DateTime::<Utc>::from_timestamp(at, 0)?.to_rfc3339_opts(SecondsFormat::Millis, true))
+}
+
+/// When a restriction ends, if WhatsApp says.
+pub fn ends_at(restriction: &ReachoutTimelock) -> Option<String> {
+    seconds(restriction.time_enforcement_ends.as_ref()?.parse().ok()?)
 }
 
 pub fn protobuf(kind: &str, bytes: &[u8]) -> Value {
@@ -298,6 +308,36 @@ pub fn translate(event: &Event) -> Vec<Signal> {
         Event::TemporaryBan(x) => {
             vec![Signal::new("TemporaryBan", json!({ "Reason": x.code.to_string(), "Seconds": x.expire.as_secs() }))]
         }
+        Event::ReachoutTimelockUpdate(x) => vec![Signal::new(
+            "Restriction",
+            json!({ "IsActive": x.state.is_active, "Kind": x.state.enforcement_type, "EndsAt": ends_at(&x.state) }),
+        )],
+        // The time of a scheduled message came: with the key, the sealed message that arrived before opens.
+        Event::ScheduledMessageRevealed(x) => vec![Signal::new(
+            "ScheduledRevealed",
+            json!({
+                "KeyID": x.reveal_key_id.to_string(),
+                "Key": STANDARD.encode(x.reveal_key.as_bytes()),
+                "Chat": x.chat.as_ref().map(ToString::to_string),
+            }),
+        )],
+        Event::ScheduledMessagePosted(x) => vec![Signal::new(
+            "ScheduledPosted",
+            json!({ "KeyID": x.reveal_key_id.to_string(), "WasPosted": x.was_posted(), "Status": x.status.to_string() }),
+        )],
+        Event::ChatThemeUpdate(x) => vec![Signal::new(
+            "Theme",
+            json!({
+                "JID": x.chat.to_string(),
+                "By": x.sender.to_string(),
+                "IsFromMe": x.is_from_me,
+                "Timestamp": moment(x.timestamp),
+                "Removed": x.clear_theme,
+                "Theme": x.theme.as_ref().and_then(|x| x.to_proto().ok()).map(|x| {
+                    protobuf("WAWebProtobufsE2E.Message.ChatThemeSetting", &x.encode_to_vec())
+                }),
+            }),
+        )],
         Event::IncomingCall(call) => calls(call),
         // A call the phone missed while this device was away: it rang and ended.
         Event::MissedCall(x) => vec![
@@ -413,6 +453,7 @@ mod tests {
     use whatsapp_rust::wacore::types::call::{CallEndedElsewhere, MissedCall, MissedReason};
     use whatsapp_rust::waproto::protobuf::MessageField;
     use whatsapp_rust::waproto::whatsapp as wa;
+    use whatsapp_rust::{ChatTheme, ChatWallpaper, ScheduledRevealKey};
 
     const PHONE: &str = "1555550100000@s.whatsapp.net";
     const PRIVATE: &str = "77@lid";
@@ -490,6 +531,25 @@ mod tests {
         message
     }
 
+    /// "Até amanhã" sealed with the key K1, the way the library opens it, with a fixed nonce so the file stays.
+    fn scheduled() -> wa::Message {
+        use whatsapp_rust::ScheduledMessage;
+        use whatsapp_rust::waproto::whatsapp::message::conditional_reveal_message::ConditionalRevealMessageType;
+
+        let mut locked = vec![];
+        aes_256_gcm_encrypt(&[6; 32], &[4; 12], &[], &said("Até amanhã").encode_to_vec(), &mut locked).unwrap();
+        let mut reveal = wa::message::ConditionalRevealMessage::default();
+        (reveal.enc_payload, reveal.enc_iv) = (Some(locked), Some(vec![4; 12]));
+        reveal.conditional_reveal_message_type = Some(ConditionalRevealMessageType::SCHEDULED_MESSAGE);
+        reveal.reveal_key_id = Some("K1".into());
+        let mut message = wa::Message::default();
+        message.conditional_reveal_message = MessageField::some(reveal);
+        let key = ScheduledRevealKey::from_bytes([6; 32]);
+        let opened = ScheduledMessage::from_message(&message).unwrap().open(&key).unwrap();
+        assert_eq!(opened.conversation.as_deref(), Some("Até amanhã"));
+        message
+    }
+
     fn receipt(kind: ReceiptType, from_me: bool) -> Event {
         let source = MessageSource { is_from_me: from_me, ..source(PHONE, PHONE, None) };
         Event::Receipt(
@@ -544,6 +604,7 @@ mod tests {
             message(&mine, &[]),
             message(&inbound(source(GROUP, PRIVATE, Some(PHONE)), poll()), &[]),
             message(&inbound(source(GROUP, PRIVATE, Some(PHONE)), vote()), &["88@lid".into()]),
+            message(&inbound(source(PRIVATE, PRIVATE, Some(PHONE)), scheduled()), &[]),
             super::history(&history.encode_to_vec()),
             media_retry(PHONE, "M1", false, Some("/v/new")),
             media_retry(PHONE, "M1", false, None),
@@ -572,6 +633,21 @@ mod tests {
         let id = String::from("C1");
         let creator = jid(PRIVATE);
         let withheld = inbound(source(PRIVATE, PRIVATE, Some(PHONE)), wa::Message::default());
+        let mut restriction = ReachoutTimelock::default();
+        (restriction.is_active, restriction.enforcement_type) = (Some(true), Some("DEFAULT".into()));
+        restriction.time_enforcement_ends = Some("1766500000".into());
+        let theme = ChatThemeUpdate::builder()
+            .chat(jid(GROUP))
+            .sender(creator.clone())
+            .message_id("M1".into())
+            .timestamp(at())
+            .clear_theme(false)
+            .theme(
+                ChatTheme::color_scheme("Royal-Blue@Tonal")
+                    .with_wallpaper(ChatWallpaper::Stock { stock_image_id: "00002".into(), dim_level: Some(0.5) }),
+            )
+            .is_from_me(false)
+            .build();
         let events = [
             Event::UndecryptableMessage(
                 UndecryptableMessage::builder()
@@ -686,13 +762,16 @@ mod tests {
                 at(),
                 ElsewhereOutcome::Rejected,
             )),
-            Event::GroupUpdate(changed(Change::add(
-                vec![GroupParticipantInfo::builder().jid(creator.clone()).phone_number(jid(PHONE)).build()],
-                None,
-            ))),
-            Event::GroupUpdate(changed(Change::description("D1".into(), Some("Só avisos".into())))),
+            Event::GroupUpdate(changed(
+                Change::add()
+                    .participants(vec![
+                        GroupParticipantInfo::builder().jid(creator.clone()).phone_number(jid(PHONE)).build(),
+                    ])
+                    .build(),
+            )),
+            Event::GroupUpdate(changed(Change::description().id("D1".into()).description("Só avisos".into()).build())),
             Event::GroupUpdate(changed(Change::Announce)),
-            Event::GroupUpdate(changed(Change::ephemeral(86_400, None))),
+            Event::GroupUpdate(changed(Change::ephemeral().expiration(86_400).build())),
             Event::PictureUpdate(
                 PictureUpdate::builder()
                     .jid(jid(GROUP))
@@ -748,6 +827,19 @@ mod tests {
                     .expire(std::time::Duration::from_secs(3600))
                     .build(),
             )),
+            Event::ReachoutTimelockUpdate(ReachoutTimelockUpdate::builder().state(restriction).build()),
+            Event::ScheduledMessageRevealed(Box::new(
+                ScheduledMessageRevealed::builder()
+                    .reveal_key_id("K1".into())
+                    .reveal_key(ScheduledRevealKey::from_bytes([6; 32]))
+                    .chat(creator.clone())
+                    .build(),
+            )),
+            Event::ScheduledMessagePosted(
+                ScheduledMessagePosted::builder().reveal_key_id("K1".into()).status("SUCCESS".into()).build(),
+            ),
+            Event::ChatThemeUpdate(Box::new(theme.clone())),
+            Event::ChatThemeUpdate(Box::new(ChatThemeUpdate { clear_theme: true, theme: None, ..theme })),
             Event::AppStateSyncFailed(
                 AppStateSyncFailed::builder()
                     .fatal(vec!["regular_low".into()])

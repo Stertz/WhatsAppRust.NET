@@ -3,6 +3,7 @@
 {"data":{"Info":{"Chat":"77@lid","ID":"M1","IsFromMe":true,"Own":[],"PushName":"Ana","RecipientAlt":"1555550100000@s.whatsapp.net","Sender":"88@lid","SenderAlt":"","Timestamp":"2025-12-23T14:26:40.000Z"},"Message":{"protobuf":"CgNlY28=","protobufType":"WAWebProtobufsE2E.Message"}},"type":"Message"}
 {"data":{"Info":{"Chat":"444@g.us","ID":"M1","IsFromMe":false,"Own":[],"PushName":"Ana","RecipientAlt":"","Sender":"77@lid","SenderAlt":"1555550100000@s.whatsapp.net","Timestamp":"2025-12-23T14:26:40.000Z"},"Message":{"protobuf":"mgIiGiAFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBYIEHhIIQWxtb8Onbz8aBwoFUGl6emEaBwoFTWFzc2EgAQ==","protobufType":"WAWebProtobufsE2E.Message"}},"type":"Message"}
 {"data":{"Info":{"Chat":"444@g.us","ID":"M1","IsFromMe":false,"Own":["88@lid"],"PushName":"Ana","RecipientAlt":"","Sender":"77@lid","SenderAlt":"1555550100000@s.whatsapp.net","Timestamp":"2025-12-23T14:26:40.000Z"},"Message":{"protobuf":"kgNlChgKCDQ0NEBnLnVzEAAaAlAxIgY4OEBsaWQSQgoyGhz2sfp4fyUA9OBZ/myGAWBsv+AKZr/HLAxcDAlObhMlzJJsbPZ+bjC2LQDM6LCkrkESDAMDAwMDAwMDAwMDAyCAwuvctDM=","protobufType":"WAWebProtobufsE2E.Message"}},"type":"Message"}
+{"data":{"Info":{"Chat":"77@lid","ID":"M1","IsFromMe":false,"Own":[],"PushName":"Ana","RecipientAlt":"","Sender":"77@lid","SenderAlt":"1555550100000@s.whatsapp.net","Timestamp":"2025-12-23T14:26:40.000Z"},"Message":{"protobuf":"wgc0Ch69+U+1YBJKrgekpgrISTeVcIvWiQLaRLUByMI9ZHQSDAQEBAQEBAQEBAQEBBgBIgJLMQ==","protobufType":"WAWebProtobufsE2E.Message"}},"type":"Message"}
 {"data":{"Data":{"protobuf":"CAMSIAocMTU1NTU1MDEwMDAwMEBzLndoYXRzYXBwLm5ldDACMCg=","protobufType":"WAWebProtobufsHistorySync.HistorySync"}},"type":"HistorySync"}
 {"data":{"ChatID":"1555550100000@s.whatsapp.net","DirectPath":"/v/new","FromMe":false,"MessageID":"M1"},"type":"MediaRetry"}
 {"data":{"ChatID":"1555550100000@s.whatsapp.net","DirectPath":null,"FromMe":false,"MessageID":"M1"},"type":"MediaRetry"}
@@ -42,4 +43,9 @@
 {"data":{"IsConnected":true},"type":"Connection"}
 {"data":{},"type":"Replaced"}
 {"data":{"Reason":"too many people blocked you","Seconds":3600},"type":"TemporaryBan"}
+{"data":{"EndsAt":"2025-12-23T14:26:40.000Z","IsActive":true,"Kind":"DEFAULT"},"type":"Restriction"}
+{"data":{"Chat":"77@lid","Key":"BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY=","KeyID":"K1"},"type":"ScheduledRevealed"}
+{"data":{"KeyID":"K1","Status":"SUCCESS","WasPosted":true},"type":"ScheduledPosted"}
+{"data":{"By":"77@lid","IsFromMe":false,"JID":"444@g.us","Removed":false,"Theme":{"protobuf":"GhBSb3lhbC1CbHVlQFRvbmFsYgwKBTAwMDAyFQAAAD8=","protobufType":"WAWebProtobufsE2E.Message.ChatThemeSetting"},"Timestamp":"2025-12-23T14:26:40.000Z"},"type":"Theme"}
+{"data":{"By":"77@lid","IsFromMe":false,"JID":"444@g.us","Removed":true,"Theme":null,"Timestamp":"2025-12-23T14:26:40.000Z"},"type":"Theme"}
 {"data":{"Error":"refused","Name":"regular_low"},"type":"AppStateSyncError"}

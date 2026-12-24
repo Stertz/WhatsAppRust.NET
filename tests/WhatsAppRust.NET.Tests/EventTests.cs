@@ -19,7 +19,7 @@ public sealed class EventTests
     public void MessagesComeWithWhoWroteThemAndWhatTheySay()
     {
         var messages = Contract.Select(x => x.GetMessage()).OfType<IncomingMessage>().ToArray();
-        Assert.Equal(5, messages.Length);
+        Assert.Equal(6, messages.Length);
         Assert.Equal(("M1", "77@lid", "1555550100000@s.whatsapp.net", "Ana", "Olá"),
             (messages[0].Id, messages[0].Sender, messages[0].Info.SenderAlt, messages[0].Info.PushName, messages[0].Text));
         Assert.Equal(new MessageReference("77@lid", "M1", false), messages[0].Reference);
@@ -34,8 +34,9 @@ public sealed class EventTests
         foreach (var received in Contract)
         {
             object?[] read = [received.GetMessage(), received.GetHistory(), received.GetReceipt(), received.GetPresence(),
-                received.GetChatPresence(), received.GetCall(), received.GetMediaRetry(), received.GetGroupChange()];
-            var known = received.Type is "Message" or "HistorySync" or "Receipt" or "Presence" or "ChatPresence" or "MediaRetry" or "Group" || received.Type.StartsWith("Call", StringComparison.Ordinal);
+                received.GetChatPresence(), received.GetCall(), received.GetMediaRetry(), received.GetGroupChange(),
+                received.GetRestriction(), received.GetScheduledKey()];
+            var known = received.Type is "Message" or "HistorySync" or "Receipt" or "Presence" or "ChatPresence" or "MediaRetry" or "Group" or "Restriction" or "ScheduledRevealed" || received.Type.StartsWith("Call", StringComparison.Ordinal);
             Assert.Equal(known ? 1 : 0, read.Count(x => x is not null));
         }
 
@@ -72,6 +73,34 @@ public sealed class EventTests
             IncomingMessage message = new(new("M1", "77@lid", "77@lid", "", "", false, "", default), content);
             Assert.Equal((text, file), (message.Text, message.Media?.Descriptor.Name));
         }
+    }
+
+    [Fact]
+    public void AScheduledMessageOpensWithItsKeyOnly()
+    {
+        var waiting = Contract.Select(x => x.GetMessage()).OfType<IncomingMessage>().Single(x => x.ScheduledKeyId is not null);
+        var key = Contract.Select(x => x.GetScheduledKey()).OfType<ScheduledKey>().Single();
+        Assert.Null(waiting.Text);
+        Assert.Equal(("Até amanhã", "M1", "77@lid"), (waiting.Open(key).Text, waiting.Open(key).Id, key.Chat));
+        Assert.Throws<ArgumentException>(() => waiting.Open(key with { KeyId = "K2" }));
+        Assert.Throws<ArgumentException>(() => waiting.Open(key).Open(key));
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => waiting.Open(key with { Key = new byte[32] }));
+
+        // The secret, which later opens the votes and the edits, is outside of what is sealed.
+        waiting.Content.MessageContextInfo = new() { MessageSecret = Google.Protobuf.ByteString.CopyFrom(1, 2) };
+        Assert.Equal([1, 2], waiting.Open(key).Content.MessageContextInfo.MessageSecret.ToByteArray());
+        waiting.Content.ConditionalRevealMessage.EncPayload = Google.Protobuf.ByteString.CopyFrom(1);
+        Assert.Throws<System.Security.Cryptography.CryptographicException>(() => waiting.Open(key));
+    }
+
+    [Fact]
+    public void TheRestrictionAndTheThemeAreRead()
+    {
+        Assert.Equal(new AccountRestriction(true, "DEFAULT", DateTimeOffset.FromUnixTimeSeconds(1_766_500_000)), Contract.Select(x => x.GetRestriction()).OfType<AccountRestriction>().Single());
+        var themes = Contract.Where(x => x.Type == "Theme").ToArray();
+        var theme = themes[0].GetProtobuf("Theme", Message.Types.ChatThemeSetting.Parser);
+        Assert.Equal(("Royal-Blue@Tonal", "00002", 0.5f), (theme.ColorSchemeId, theme.StockImage.StockImageId, theme.StockImage.DimLevel));
+        Assert.True(themes[1].Data.GetProperty("Removed").GetBoolean());
     }
 
     [Fact]

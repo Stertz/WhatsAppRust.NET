@@ -21,7 +21,7 @@ public sealed record SentMessage(string Id, DateTimeOffset Timestamp);
 /// <param name="Known">Whether the phone already told the choice; without it, WhatsApp uses the contacts.</param>
 public sealed record StatusAudience(string Who, int People, bool Known);
 
-public enum MediaKind { Image, Video, Audio, Document }
+public enum MediaKind { Image, Video, Audio, Document, Wallpaper }
 
 /// <summary>An uploaded file, with what a message needs to point to it.</summary>
 public sealed record UploadedMedia(string Url, string DirectPath, byte[] MediaKey, byte[] FileEncSha256, byte[] FileSha256, ulong FileLength);
@@ -109,3 +109,20 @@ public sealed record Price(long Thousandths, string? Currency)
 }
 
 public sealed record ChatLabel(string Id, string Name, int? Color, string[] Chats);
+
+/// <summary>Whether WhatsApp keeps the account from starting chats, and until when. What it does not say is null.</summary>
+public sealed record AccountRestriction(bool? IsActive, string? Kind, DateTimeOffset? EndsAt);
+
+/// <summary>How many chats the account can start in a period. What WhatsApp does not say, as in accounts without a limit, is null.</summary>
+/// <param name="Status">NONE, FIRST_WARNING, SECOND_WARNING or CAPPED.</param>
+public sealed record NewChatLimit(string? Status, ulong? Limit, ulong? Used, DateTimeOffset? StartedAt, DateTimeOffset? EndsAt)
+{
+    [JsonIgnore]
+    public ulong? Remaining => Limit is { } limit && Used is { } used ? limit - Math.Min(limit, used) : null;
+}
+
+/// <summary>A message WhatsApp posts later.</summary>
+/// <param name="KeyId">Names the message in the ScheduledPosted event.</param>
+/// <param name="Key">Opens it before its time.</param>
+/// <param name="IsConfirmed">False when WhatsApp did not answer: it may be scheduled or not, and can be cancelled.</param>
+public sealed record ScheduledMessage(MessageReference Reference, string KeyId, byte[] Key, DateTimeOffset SendAt, bool IsConfirmed);

@@ -154,6 +154,7 @@ pub fn routes(session: Arc<Session>, token: String) -> Router {
         .route("/v1/calls/answer", get(pick_up))
         .merge(crate::groups::routes())
         .merge(crate::account::routes())
+        .merge(crate::scheduled::routes())
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn(move |request: Request, next: Next| {
             let token = token.clone();
@@ -498,6 +499,7 @@ async fn upload(State(session): Shared, Query(kind): Query<Kind>, body: Bytes) -
         "WhatsApp Video Keys" => MediaType::Video,
         "WhatsApp Audio Keys" => MediaType::Audio,
         "WhatsApp Document Keys" => MediaType::Document,
+        "WhatsApp Chat Wallpaper Keys" => MediaType::ChatWallpaperImage,
         _ => return Err(invalid("Provide a WhatsApp media type.")),
     };
     connected(&session)?;

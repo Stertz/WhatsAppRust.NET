@@ -30,7 +30,8 @@ pub fn routes() -> Router<Arc<Session>> {
 }
 
 fn group(text: &str) -> Result<Jid, Refusal> {
-    jid(text)?.is_group().then(|| jid(text)).unwrap_or_else(|| Err(invalid("Provide a group.")))
+    let group = jid(text)?;
+    if group.is_group() { Ok(group) } else { Err(invalid("Provide a group.")) }
 }
 
 /// Only what is given changes.

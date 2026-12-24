@@ -26,6 +26,9 @@ internal sealed record AppStateRequest(string Type, IReadOnlyList<AppStateChange
 internal sealed record CollectionRequest(string Name, bool FullSync);
 internal sealed record RejectCallRequest(string CallerJid, string CallId);
 internal sealed record CallLinkRequest(bool Video);
+internal sealed record ScheduleRequest(string Recipient, byte[] Message, long SendAt);
+internal sealed record Scheduled(string Id, string KeyId, byte[] Key, bool IsConfirmed);
+internal sealed record CancelScheduledRequest(string ChatJid, string Id, string KeyId);
 internal sealed record OpenVoteRequest(string PollId, string? CreatorJid, string VoterJid, byte[] Secret, byte[] Payload, byte[] Iv);
 internal sealed record JoinRequest(string Code);
 internal sealed record MembershipAnswer(IReadOnlyList<string> Participants, bool Approve);
@@ -80,6 +83,12 @@ internal sealed record QuickReplyRequest(string Id, string Shortcut, string Mess
 [JsonSerializable(typeof(CollectionRequest))]
 [JsonSerializable(typeof(RejectCallRequest))]
 [JsonSerializable(typeof(CallLinkRequest))]
+[JsonSerializable(typeof(ScheduleRequest))]
+[JsonSerializable(typeof(Scheduled))]
+[JsonSerializable(typeof(CancelScheduledRequest))]
+[JsonSerializable(typeof(ScheduledKey))]
+[JsonSerializable(typeof(AccountRestriction))]
+[JsonSerializable(typeof(NewChatLimit))]
 [JsonSerializable(typeof(OpenVoteRequest))]
 [JsonSerializable(typeof(byte[][]))]
 [JsonSerializable(typeof(JoinRequest))]

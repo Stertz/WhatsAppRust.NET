@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 
 using Google.Protobuf;
@@ -34,6 +35,12 @@ public sealed record WhatsAppEvent(string Type, JsonElement Data)
 
     /// <summary>Something changed in a group: its people, its name or its settings.</summary>
     public GroupChange? GetGroupChange() => Type == "Group" ? Data.Deserialize(WireJson.Default.GroupChange) : null;
+
+    /// <summary>WhatsApp began or stopped to keep the account from starting chats.</summary>
+    public AccountRestriction? GetRestriction() => Type == "Restriction" ? Data.Deserialize(WireJson.Default.AccountRestriction) : null;
+
+    /// <summary>The time of a scheduled message came: this opens the message received before with the same key.</summary>
+    public ScheduledKey? GetScheduledKey() => Type == "ScheduledRevealed" ? Data.Deserialize(WireJson.Default.ScheduledKey) : null;
 
     /// <summary>Reads a field that carries a protobuf, such as the <c>Action</c> of a Pin.</summary>
     public T GetProtobuf<T>(string field, MessageParser<T> parser) where T : IMessage<T>
@@ -82,6 +89,40 @@ public sealed record IncomingMessage(MessageInfo Info, Message Content)
         return poll is null ? null : new(Reference, Content.MessageContextInfo?.MessageSecret.ToByteArray() ?? [], [.. poll.Options.Select(x => x.OptionName)]);
     }
 
+    /// <summary>Names the key a scheduled message waits for; null when the message is not one.</summary>
+    public string? ScheduledKeyId => Content.ConditionalRevealMessage is
+    { ConditionalRevealMessageType: Message.Types.ConditionalRevealMessage.Types.ConditionalRevealMessageType.ScheduledMessage } sealedMessage
+        ? sealedMessage.RevealKeyId : null;
+
+    /// <summary>Opens a scheduled message, which arrives before its time.</summary>
+    /// <exception cref="ArgumentException">The key is of another message.</exception>
+    public IncomingMessage Open(ScheduledKey key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (ScheduledKeyId is null || ScheduledKeyId != key.KeyId)
+        {
+            throw new ArgumentException("The key is not of this message.", nameof(key));
+        }
+
+        const int tagLength = 16;
+        var closed = Content.ConditionalRevealMessage.EncPayload.Span;
+        if (closed.Length < tagLength)
+        {
+            throw new CryptographicException("The message is not complete.");
+        }
+
+        var opened = new byte[closed.Length - tagLength];
+        using var aes = new AesGcm(key.Key, tagLength);
+        aes.Decrypt(Content.ConditionalRevealMessage.EncIv.Span, closed[..^tagLength], closed[^tagLength..], opened);
+        var message = Message.Parser.ParseFrom(opened);
+        if (Content.MessageContextInfo is { HasMessageSecret: true } context && message.MessageContextInfo is not { HasMessageSecret: true })
+        {
+            (message.MessageContextInfo ??= new()).MessageSecret = context.MessageSecret;
+        }
+
+        return this with { Content = message };
+    }
+
     /// <summary>What names this message to react to it or, when it is of this account, edit or delete it.</summary>
     public MessageReference Reference => new(Chat, Id, Info.IsFromMe, Jid.IsGroup(Chat) ? Sender : null);
 }
@@ -107,6 +148,10 @@ public sealed record MessageReference(string Chat, string Id, bool IsFromMe, str
 
 /// <summary>A poll, the options it has and the secret that opens its votes.</summary>
 public sealed record Poll(MessageReference Reference, byte[] Secret, IReadOnlyList<string> Options);
+
+/// <summary>Opens a scheduled message.</summary>
+/// <param name="Chat">Where the message is; null when WhatsApp does not say.</param>
+public sealed record ScheduledKey(string KeyId, byte[] Key, string? Chat);
 
 /// <summary>What changed in a group.</summary>
 /// <param name="Jid">The group.</param>

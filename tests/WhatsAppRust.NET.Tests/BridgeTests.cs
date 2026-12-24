@@ -31,6 +31,8 @@ public sealed class BridgeTests : IDisposable
             () => bridge.Client.ChangeGroupAsync("444@g.us", new() { Description = "", AdminsApprove = true }, Ct), () => bridge.Client.JoinGroupAsync("AbC", Ct),
             () => bridge.Client.ForwardAsync(ana, new() { Conversation = "hi" }, Ct), () => bridge.Client.GetCatalogAsync(ana, cancellationToken: Ct),
             () => bridge.Client.SaveQuickReplyAsync("1", "hi", "Hello", cancellationToken: Ct), () => bridge.Client.SetLabelAsync("4", ana, true, cancellationToken: Ct),
+            () => bridge.Client.ScheduleAsync(ana, "hi", DateTimeOffset.UtcNow.AddHours(1), Ct), () => bridge.Client.GetRestrictionAsync(Ct),
+            () => bridge.Client.GetNewChatLimitAsync(Ct), () => bridge.Client.SetThemePictureAsync(ana, [1], cancellationToken: Ct),
             () => bridge.Client.ConnectAsync(Ct), () => bridge.Client.LogoutAsync(Ct), () => bridge.Client.SendTextAsync(ana, "hi", cancellationToken: Ct),
             () => bridge.Client.UploadAsync([1], MediaKind.Document, Ct), () => bridge.Client.GetGroupsAsync(Ct), () => bridge.Client.GetPictureAsync(ana, cancellationToken: Ct),
             () => bridge.Client.MarkReadAsync(ana, ["M1"], cancellationToken: Ct), () => bridge.Client.SetTypingAsync(ana, TypingState.Recording, Ct),
