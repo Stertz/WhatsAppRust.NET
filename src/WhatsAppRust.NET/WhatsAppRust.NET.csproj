@@ -22,8 +22,14 @@
     <Protobuf Include="../../proto/whatsapp.proto" ProtoRoot="../../proto" GrpcServices="None" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../bridge/NOTICE.md" Pack="true" PackagePath="/" />
-    <None Include="$(BridgesDirectory)*/whatsapp-bridge*" Pack="true" PackagePath="runtimes/%(RecursiveDir)native/" Visible="false" />
-    <None Include="$(BridgesDirectory)licenses/**" Pack="true" PackagePath="licenses/%(RecursiveDir)" Visible="false" />
+    <!-- One by one: with a wildcard, the package repeats the folder of the platform inside native. -->
+    <None Include="$(BridgesDirectory)linux-x64/whatsapp-bridge" Condition="Exists('$(BridgesDirectory)linux-x64/whatsapp-bridge')" Pack="true" PackagePath="runtimes/linux-x64/native/" Visible="false" />
+    <None Include="$(BridgesDirectory)linux-arm64/whatsapp-bridge" Condition="Exists('$(BridgesDirectory)linux-arm64/whatsapp-bridge')" Pack="true" PackagePath="runtimes/linux-arm64/native/" Visible="false" />
+    <None Include="$(BridgesDirectory)osx-x64/whatsapp-bridge" Condition="Exists('$(BridgesDirectory)osx-x64/whatsapp-bridge')" Pack="true" PackagePath="runtimes/osx-x64/native/" Visible="false" />
+    <None Include="$(BridgesDirectory)osx-arm64/whatsapp-bridge" Condition="Exists('$(BridgesDirectory)osx-arm64/whatsapp-bridge')" Pack="true" PackagePath="runtimes/osx-arm64/native/" Visible="false" />
+    <None Include="$(BridgesDirectory)win-x64/whatsapp-bridge.exe" Condition="Exists('$(BridgesDirectory)win-x64/whatsapp-bridge.exe')" Pack="true" PackagePath="runtimes/win-x64/native/" Visible="false" />
+    <None Include="$(BridgesDirectory)win-arm64/whatsapp-bridge.exe" Condition="Exists('$(BridgesDirectory)win-arm64/whatsapp-bridge.exe')" Pack="true" PackagePath="runtimes/win-arm64/native/" Visible="false" />
+    <None Include="$(BridgesDirectory)licenses/**" Pack="true" PackagePath="licenses/" Visible="false" />
     <InternalsVisibleTo Include="WhatsAppRust.NET.Tests" />
   </ItemGroup>
 </Project>
