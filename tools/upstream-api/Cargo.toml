@@ -9,4 +9,4 @@ description = "Lists the public client API and the events of whatsapp-rust and c
 [dependencies]
 proc-macro2 = { version = "1", features = ["span-locations"] }
 quote = "1"
-syn = { version = "2", features = ["full"] }
+syn = { version = "3", features = ["full"] }
