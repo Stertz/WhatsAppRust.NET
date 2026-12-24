@@ -1,0 +1,269 @@
+# What of whatsapp-rust is in .NET
+
+<!-- Written by tools/upstream-api from upstream-api.tsv. -->
+
+108 of the 376 methods and events an application can use are available, and 268 are not made yet. Another 113 are left out: they only make sense inside of the library.
+
+## AppStateSettings (0/3)
+
+Not yet: `link_previews_disabled`, `set_keep_chats_archived`, `set_link_previews_disabled`.
+
+## Blocking (4/4)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `block` | `SetBlockedAsync` |
+| `get_blocklist` | `GetBlockedAsync` |
+| `is_blocked` | `GetBlockedAsync` |
+| `unblock` | `SetBlockedAsync` |
+
+## Bots (0/2)
+
+Not yet: `hatch_profile`, `list`.
+
+## Business (0/7)
+
+Not yet: `get_catalog`, `get_collections`, `get_order`, `remove_cover_photo`, `set_cover_photo`, `update_profile`, `with_catalog_visitor_token`.
+
+## ChatActions (11/19)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `archive_chat` | `SendAppStateAsync` |
+| `delete_message_for_me` | `SendAppStateAsync` |
+| `mark_chat_as_read` | `SendAppStateAsync` |
+| `mute_chat` | `SendAppStateAsync` |
+| `mute_chat_until` | `SendAppStateAsync` |
+| `pin_chat` | `SendAppStateAsync` |
+| `star_message` | `SendAppStateAsync` |
+| `unarchive_chat` | `SendAppStateAsync` |
+| `unmute_chat` | `SendAppStateAsync` |
+| `unpin_chat` | `SendAppStateAsync` |
+| `unstar_message` | `SendAppStateAsync` |
+
+Not yet: `clear_chat`, `clear_chat_with_options`, `delete_chat`, `lock_chat`, `remove_contact`, `save_contact`, `set_user_status_mute`, `unlock_chat`.
+
+## ChatAssignments (0/9)
+
+Not yet: `agents`, `agents_if_complete`, `assign_chat`, `assigned_agent`, `assigned_agent_if_complete`, `assigned_chats`, `assigned_chats_if_complete`, `readiness`, `unassign_chat`.
+
+## ChatThemes (0/3)
+
+Not yet: `clear`, `set`, `set_custom_image`.
+
+## Chatstate (4/4)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `send` | `SetTypingAsync` |
+| `send_composing` | `SetTypingAsync` |
+| `send_paused` | `SetTypingAsync` |
+| `send_recording` | `SetTypingAsync` |
+
+## Client (30/74)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `download` | `DownloadAsync` |
+| `edit_message` | `EditTextAsync` |
+| `edit_message_raw` | `EditTextAsync` |
+| `fetch_message_history` | `RequestHistoryAsync` |
+| `fetch_privacy_settings` | `GetPrivacyAsync` |
+| `generate_message_id` | `GenerateMessageIdAsync` |
+| `get_lid_pn_entry` | `GetBlockedAsync` |
+| `is_logged_in` | `GetStatusAsync` |
+| `is_socket_connected` | `GetStatusAsync` |
+| `logout` | `LogoutAsync` |
+| `mark_as_read` | `MarkReadAsync` |
+| `mark_message_read` | `MarkReadAsync` |
+| `request_syncd_snapshot_recovery` | `RecoverAppStateAsync` |
+| `resync_app_state` | `FetchAppStateAsync` |
+| `resync_app_state_collection` | `FetchAppStateAsync` |
+| `revoke_message` | `DeleteMessageAsync` |
+| `revoke_message_raw` | `DeleteMessageAsync` |
+| `run` | `ConnectAsync` |
+| `send` | `SendAsync` |
+| `send_app_state_action` | `SendAppStateAsync` |
+| `send_message` | `SendAsync` |
+| `send_reaction` | `SendReactionAsync` |
+| `send_reaction_raw` | `SendReactionAsync` |
+| `send_text` | `SendTextAsync` |
+| `set_privacy_setting` | `SetPrivacyAsync` |
+| `shutdown` | `DisposeAsync` |
+| `subscribe` | `ListenAsync` |
+| `subscribe_handler` | `ListenAsync` |
+| `upload` | `UploadAsync` |
+| `wait_for_session_ready` | `WaitUntilReadyAsync` |
+
+Not yet: `cancel_pair_code`, `download_to_writer`, `edit_message_encrypted_raw`, `fetch_message_history_with_id`, `fetch_sticker_pack`, `forward_message`, `generate_link_preview`, `get_business_profile`, `keep_message`, `keep_message_raw`, `lid`, `mark_as_played`, `mark_as_played_with_visibility`, `mark_as_read_with_visibility`, `mark_message_played`, `mark_message_played_with_visibility`, `mark_message_read_with_visibility`, `memory_report`, `pair_with_code`, `pause`, `pin_message`, `pin_message_raw`, `pn`, `push_name`, `reachability`, `reconnect`, `reconnect_immediately`, `remove_app_state_action`, `request_full_history_sync`, `request_full_history_sync_with_id`, `resume`, `send_passkey_confirmation`, `send_passkey_response`, `send_spam_report`, `send_text_with_link_preview`, `set_chat_disappearing_timer`, `set_default_disappearing_mode`, `set_force_active_delivery_receipts`, `set_privacy_disallowed_list`, `set_skip_history_sync`, `stats`, `unpin_message`, `unpin_message_raw`, `upload_stream`.
+
+Left out: `ab_prop_enabled`, `ab_prop_str`, `ab_props_fetch_enabled`, `acknowledge_stanza`, `acquire_decrypted_payload_forwarding`, `acquire_enc_decrypt_failed_forwarding`, `acquire_raw_node_forwarding`, `acquire_sent_frame_forwarding`, `add_lid_pn_mapping`, `add_lid_pn_mappings`, `add_stanza_interceptor`, `auto_reconnect_enabled`, `clean_dirty_bits`, `connect`, `device_memo_stats`, `ensure_pre_keys`, `ensure_primary_app_state_key`, `execute`, `execute_streaming`, `fetch_props`, `flush_pending_signal_state`, `generate_link_preview_with`, `has_enc_handler`, `http_client`, `identity_tags`, `is_lid_migrated`, `is_mobile_primary`, `is_paused`, `is_session_ready`, `is_socket_ready`, `mobile_primary`, `persistence_manager`, `plugin`, `plugin_event_router`, `plugin_manifests`, `plugin_stats`, `pq_signal_policy`, `presence_policy`, `primary_link_preview_support`, `process_sync_task`, `query_usync`, `refresh_media_conn`, `refresh_pre_keys`, `refresh_pre_keys_with_count`, `reject_stanza`, `replay_history_sync_notification`, `request_message_retry`, `resource_report`, `retransmit_message`, `retry_pdo_placeholder_resend_request`, `rotate_signed_pre_key`, `run_cache_maintenance`, `send_digest_key_bundle`, `send_history_sync_server_error_receipt`, `send_iq`, `send_iq_node`, `send_node`, `send_pdo_placeholder_resend_request`, `send_raw_bytes`, `set_ab_props_fetch`, `set_auto_reconnect`, `set_client_profile`, `set_device_props`, `set_group_notification_facts_provider`, `set_passive`, `set_passkey_authenticator`, `set_pq_signal_policy`, `set_presence_policy`, `set_relay_datagram_dialer`, `set_relay_transport_provider`, `set_resend_rate_limit`, `set_wanted_pre_key_count`, `shutdown_signal`, `signal_shutdown_sync`, `skip_history_sync_enabled`, `store_release`, `subscribe_chatstate_handler`, `validate_digest_key`, `wait_for_node`, `wait_for_sent_node`, `wait_for_socket_ready`, `wait_for_startup_sync`, `wait_until_reachable`, `wanted_pre_key_count`.
+
+## Comments (0/4)
+
+Not yet: `send_message`, `send_message_raw`, `send_text`, `send_text_raw`.
+
+## Community (0/14)
+
+Not yet: `create`, `create_subgroup`, `create_subgroup_with_options`, `deactivate`, `fetch_participating_metadata`, `get_linked_groups_participants`, `get_subgroup_participant_counts`, `get_subgroups`, `join_subgroup`, `link_subgroups`, `list_participating`, `query_linked_group`, `remove_participants`, `unlink_subgroups`.
+
+## Contacts (2/3)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `get_user_info` | `GetUsersAsync`, `GetAccountAsync` |
+| `is_on_whatsapp` | `CheckPhonesAsync` |
+
+Not yet: `find_by_username`.
+
+## Event (28/84)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `AppStateSyncFailed` | `AppStateSyncError` |
+| `ArchiveUpdate` | `Archive` |
+| `BusinessStatusUpdate` | `BusinessName` |
+| `CallEndedElsewhere` | `CallAccept`, `CallReject` |
+| `ChatPresence` | `ChatPresence` |
+| `ContactRemoved` | `Contact` |
+| `ContactUpdate` | `Contact` |
+| `DeleteMessageForMeUpdate` | `DeleteForMe` |
+| `FavoriteStickerUpdate` | `FavoriteSticker` |
+| `HistorySync` | `HistorySync` |
+| `IncomingCall` | `CallOffer`, `CallOfferNotice`, `CallAccept`, `CallReject`, `CallTerminate` |
+| `LoggedOut` | `GetStatusAsync` |
+| `MarkChatAsReadUpdate` | `MarkChatAsRead` |
+| `Messages` | `Message` |
+| `MissedCall` | `CallOffer`, `CallTerminate` |
+| `MuteUpdate` | `Mute` |
+| `PairError` | `PairAsync` |
+| `PairSuccess` | `PairAsync` |
+| `PairingQrCode` | `PairAsync` |
+| `PairingQrCodesExhausted` | `PairAsync` |
+| `PinUpdate` | `Pin` |
+| `Presence` | `Presence` |
+| `QrScannedWithoutMultidevice` | `PairAsync` |
+| `Receipt` | `Receipt` |
+| `RemoveRecentStickerUpdate` | `ForgetSticker` |
+| `ServerAck` | `SendAsync` |
+| `StarUpdate` | `Star` |
+| `UndecryptableMessage` | `ViewOnce` |
+
+Not yet: `CallLogHistory`, `CallLogSync`, `ChatAssignmentUpdate`, `ChatThemeUpdate`, `ClearChatUpdate`, `ClientExpirationChanged`, `ClientOutdated`, `CompanionCodeRequest`, `ConnectFailure`, `Connected`, `ContactNumberChanged`, `ContactSyncRequested`, `ContactUpdated`, `DeleteChatUpdate`, `DeviceAgentUpdate`, `DeviceListUpdate`, `DisableLinkPreviewsUpdate`, `DisappearingModeChanged`, `Disconnected`, `FavoritesUpdate`, `FullHistorySyncOnDemandResponse`, `GroupUpdate`, `IdentityChange`, `LabelAssociationUpdate`, `LabelEditUpdate`, `LabelSublistUpdate`, `LockChatUpdate`, `MessageLabelAssociationUpdate`, `NewsletterLiveUpdate`, `NoteEditUpdate`, `OfflineSyncCompleted`, `OfflineSyncInterrupted`, `OfflineSyncPreview`, `OwnUsernameUpdate`, `PairPasskeyConfirmation`, `PairPasskeyError`, `PairPasskeyRequest`, `PairingCode`, `PairingCodeError`, `PairingCodeRefresh`, `PictureUpdate`, `QuickReplyUpdate`, `ReachoutTimelockUpdate`, `RetiredPushNameUpdate`, `ScheduledMessagePosted`, `ScheduledMessageRevealed`, `SelfPushNameUpdated`, `StatusPrivacyUpdate`, `StreamError`, `StreamReplaced`, `TemporaryBan`, `UnarchiveChatsSettingUpdate`, `UserAboutUpdate`, `UserStatusMuteUpdate`, `UsernameDelete`, `UsernameSet`.
+
+Left out: `DecryptedPayload`, `DirtyState`, `EncDecryptFailed`, `MexNotification`, `Notification`, `RawNode`, `SentFrame`.
+
+## Events (0/3)
+
+Not yet: `create`, `respond`, `respond_raw`.
+
+## Groups (10/49)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `add_participants` | `ChangeParticipantsAsync` |
+| `create_group` | `CreateGroupAsync` |
+| `demote_participants` | `ChangeParticipantsAsync` |
+| `fetch_metadata` | `GetGroupAsync` |
+| `leave` | `LeaveGroupAsync` |
+| `list_participating` | `GetGroupsAsync` |
+| `promote_participants` | `ChangeParticipantsAsync` |
+| `remove_participants` | `ChangeParticipantsAsync` |
+| `resolve_participant_addresses` | `GetGroupAsync` |
+| `set_profile_picture` | `SetGroupPictureAsync` |
+
+Not yet: `acknowledge`, `add_participants_with_history`, `approve_membership_requests`, `cancel_membership_requests`, `deliver_prepared_history_share`, `fetch_metadata_batch`, `fetch_overviews`, `get_invite_info`, `get_invite_link`, `get_membership_requests`, `get_profile_pictures`, `get_reported_messages`, `join_with_invite_code`, `join_with_invite_v4`, `prepare_group_history_share`, `prepare_group_history_share_to_members`, `reject_membership_requests`, `remove_participants_including_linked_groups`, `remove_profile_picture`, `report_messages_to_admins`, `retry_group_history`, `revoke_request_code`, `routing_info`, `set_allow_admin_reports`, `set_announce`, `set_description`, `set_ephemeral`, `set_group_history`, `set_limit_sharing`, `set_locked`, `set_member_add_mode`, `set_member_link_mode`, `set_member_share_history_mode`, `set_membership_approval`, `set_no_frequently_forwarded`, `set_subject`, `share_group_history_with_members`, `update_member_label`, `update_member_label_with_id`.
+
+## Labels (0/11)
+
+Not yet: `add_chat_label`, `add_message_label`, `create_label`, `delete_label`, `guard`, `rebuild`, `remove_chat_label`, `remove_message_label`, `view`, `view_all`, `write_label`.
+
+## MediaReupload (1/2)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `request` | `RequestMediaAsync` |
+
+Not yet: `request_many`.
+
+## Mex (0/3)
+
+Not yet: `fetch_new_chat_message_capping_info`, `fetch_reachout_timelock`, `get_username`.
+
+Left out: `execute`.
+
+## Newsletter (0/28)
+
+Not yet: `change_owner`, `create`, `delete`, `demote_admin`, `edit_message`, `edit_message_raw`, `get_admin_info`, `get_followers`, `get_messages`, `get_metadata`, `get_metadata_by_invite`, `get_my_addons`, `join`, `leave`, `list_subscribed`, `remove_picture`, `revoke_message`, `revoke_message_raw`, `send_poll`, `send_poll_vote`, `send_poll_vote_raw`, `send_reaction`, `send_reaction_raw`, `set_admin_mute`, `set_follower_mute`, `set_picture`, `subscribe_live_updates`, `update`.
+
+## Pictures (1/1)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `lookup` | `GetPictureAsync` |
+
+## Polls (2/7)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `vote` | `VotePollAsync` |
+| `vote_raw` | `VotePollAsync` |
+
+Not yet: `aggregate_votes`, `create`, `create_quiz`, `decrypt_vote`, `decrypt_vote_raw`.
+
+## Presence (4/5)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `set` | `SetPresenceAsync` |
+| `set_available` | `SetPresenceAsync` |
+| `set_unavailable` | `SetPresenceAsync` |
+| `subscribe` | `SubscribePresenceAsync` |
+
+Not yet: `unsubscribe`.
+
+## Profile (1/7)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `set_profile_picture` | `SetProfilePictureAsync` |
+
+Not yet: `clear_text_status`, `remove_profile_picture`, `set_push_name`, `set_status_text`, `set_text_status`, `sync_push_name`.
+
+## QuickReplies (0/2)
+
+Not yet: `delete_quick_reply`, `set_quick_reply`.
+
+## Scheduled (0/2)
+
+Not yet: `prepare`, `unschedule`.
+
+## Signal (0/0)
+
+Left out: `assert_sessions`, `create_participant_nodes`, `decrypt_group_message`, `decrypt_message`, `delete_sender_key`, `delete_sessions`, `encrypt_group_message`, `encrypt_message`, `get_user_devices`, `has_sender_key`, `install_prekey_bundle`, `migrate_sessions`, `process_sender_key_distribution`, `security_code`, `sender_key_distribution`, `session_info`, `validate_session`.
+
+## Status (6/6)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `audience` | `GetStatusAudienceAsync` |
+| `revoke` | `DeleteMessageAsync` |
+| `send_image` | `SendImageAsync` |
+| `send_raw` | `SendAsync` |
+| `send_text` | `SendTextAsync` |
+| `send_video` | `SendVideoAsync` |
+
+## TcToken (0/0)
+
+Left out: `get`, `get_all_jids`, `issue_tokens`, `prune_expired`.
+
+## Voip (4/20)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `accept` | `AnswerCallAsync` |
+| `call` | `PlaceCallAsync` |
+| `reject` | `RejectCallAsync` |
+| `reject_call` | `RejectCallAsync` |
+
+Not yet: `accept_group_invite`, `admit_waiting_user`, `announce_muted`, `call_link`, `create_call_link`, `deny_waiting_user`, `group_call`, `group_call_by_id`, `join_call_link`, `preaccept_group_invite`, `preview_call_link`, `set_approval_required`, `set_hand_raised`, `set_screen_share`, `terminate`, `waiting_room_heartbeat`.

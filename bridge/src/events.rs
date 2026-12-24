@@ -1,0 +1,648 @@
+//! What the app reads of each event of WhatsApp. The names and shapes are the contract with the .NET client;
+//! `contract/events.ndjson` holds one example of each, checked by the tests of both sides.
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use chrono::{DateTime, SecondsFormat, Utc};
+use serde_json::{Value, json};
+use whatsapp_rust::types::events::{Event, InboundMessage, MarkChatAsReadUpdate, UnavailableType};
+use whatsapp_rust::types::message::{MessageInfo, MessageSource};
+use whatsapp_rust::types::presence::{ChatActivity, PresenceStatus, ReceiptType};
+use whatsapp_rust::wacore::types::call::{CallAction, ElsewhereOutcome, IncomingCall};
+use whatsapp_rust::wacore_binary::JidExt as _;
+use whatsapp_rust::waproto::protobuf::Message as _;
+use whatsapp_rust::{Jid, Timestamp, time};
+
+use crate::directory::Names;
+use crate::feed::Signal;
+
+pub fn moment(at: Timestamp) -> String {
+    DateTime::<Utc>::from_timestamp_millis(at.as_millis())
+        .unwrap_or_default()
+        .to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+pub fn protobuf(kind: &str, bytes: &[u8]) -> Value {
+    json!({ "protobufType": kind, "protobuf": STANDARD.encode(bytes) })
+}
+
+fn text(jid: Option<&Jid>) -> String {
+    jid.map(ToString::to_string).unwrap_or_default()
+}
+
+/// A message as the app reads it. `own` are the ids of the account, which a vote in one of its polls is locked with.
+pub fn message(item: &InboundMessage, own: &[String]) -> Signal {
+    Signal::new(
+        "Message",
+        json!({
+            "Info": with(info_fields(&item.info), json!({ "Own": own })),
+            "Message": protobuf("WAWebProtobufsE2E.Message", &item.message.encode_to_vec()),
+        }),
+    )
+}
+
+fn info_fields(info: &MessageInfo) -> Value {
+    let source = &info.source;
+    json!({
+        "ID": info.id.to_string(),
+        "Chat": source.chat.to_string(),
+        "Sender": source.sender.to_string(),
+        "SenderAlt": text(source.sender_alt.as_ref()),
+        "RecipientAlt": text(source.recipient_alt.as_ref()),
+        "IsFromMe": source.is_from_me,
+        "PushName": info.push_name.to_string(),
+        "Timestamp": moment(info.timestamp),
+    })
+}
+
+pub fn history(inflated: &[u8]) -> Signal {
+    Signal::new("HistorySync", json!({ "Data": protobuf("WAWebProtobufsHistorySync.HistorySync", inflated) }))
+}
+
+/// The answer of the phone to a file asked again: the new path, or nothing when the phone does not have it either.
+pub fn media_retry(chat: &str, id: &str, from_me: bool, path: Option<&str>) -> Signal {
+    Signal::new("MediaRetry", json!({ "ChatID": chat, "MessageID": id, "FromMe": from_me, "DirectPath": path }))
+}
+
+/// The names a message carries: the one the sender chose and, for a business, the verified one. They are kept under
+/// both ids of the sender, as either can be asked later.
+pub fn sender_names(item: &InboundMessage) -> Vec<Names> {
+    let source = &item.info.source;
+    if source.is_from_me {
+        return vec![];
+    }
+    let push = Some(item.info.push_name.to_string()).filter(|x| !x.is_empty());
+    let business = item.info.verified_name.as_ref().and_then(|x| x.name.clone());
+    if push.is_none() && business.is_none() {
+        return vec![];
+    }
+    people([Some(&source.sender), source.sender_alt.as_ref()], |names| {
+        names.push_name.clone_from(&push);
+        names.business_name.clone_from(&business);
+    })
+}
+
+fn people<const N: usize>(jids: [Option<&Jid>; N], fill: impl Fn(&mut Names)) -> Vec<Names> {
+    jids.into_iter()
+        .flatten()
+        .filter(|jid| jid.is_pn() || jid.is_lid())
+        .map(|jid| {
+            let mut names = Names::of(jid.to_non_ad().to_string());
+            fill(&mut names);
+            names
+        })
+        .collect()
+}
+
+/// The names an event of the address book brings.
+pub fn contact_names(event: &Event) -> Vec<Names> {
+    match event {
+        Event::ContactUpdate(update) => {
+            let action = &update.action;
+            let other = |jid: &Option<String>| jid.as_deref().and_then(|x| x.parse::<Jid>().ok());
+            let (phone, private) = (other(&action.pn_jid), other(&action.lid_jid));
+            let mut found = people([Some(&update.jid), phone.as_ref(), private.as_ref()], |names| {
+                names.full_name = Some(action.full_name.clone().unwrap_or_default());
+                names.first_name = Some(action.first_name.clone().unwrap_or_default());
+            });
+            found.sort_by(|a, b| a.jid.cmp(&b.jid));
+            found.dedup_by(|a, b| a.jid == b.jid);
+            found
+        }
+        Event::ContactRemoved(removed) => people([Some(&removed.jid)], |names| {
+            names.full_name = Some(String::new());
+            names.first_name = Some(String::new());
+        }),
+        Event::BusinessStatusUpdate(update) => update.verified_name.as_ref().map_or(vec![], |name| {
+            people([Some(&update.jid), update.target_jid.as_ref()], |names| names.business_name = Some(name.clone()))
+        }),
+        _ => vec![],
+    }
+}
+
+fn setting(kind: &'static str, jid: &Jid, at: Timestamp, action: &str, bytes: &[u8]) -> Signal {
+    Signal::new(kind, json!({ "JID": jid.to_string(), "Timestamp": moment(at), "Action": protobuf(action, bytes) }))
+}
+
+fn source_fields(source: &MessageSource) -> Value {
+    json!({
+        "Chat": source.chat.to_string(),
+        "Sender": source.sender.to_string(),
+        "SenderAlt": text(source.sender_alt.as_ref()),
+        "IsFromMe": source.is_from_me,
+        "IsGroup": source.is_group,
+    })
+}
+
+fn with(mut base: Value, more: Value) -> Value {
+    if let (Value::Object(base), Value::Object(more)) = (&mut base, more) {
+        base.extend(more);
+    }
+    base
+}
+
+/// The events of the bus the app reads. Messages and history do not come this way: their hooks wait for the app.
+pub fn translate(event: &Event) -> Vec<Signal> {
+    match event {
+        // Only messages the hook does not see (asked again from the phone) come here without having been stored.
+        Event::Messages(batch) if !batch.hook_committed => {
+            batch.messages.iter().filter(|x| !x.info.source.chat.is_newsletter()).map(|x| message(x, &[])).collect()
+        }
+        // WhatsApp keeps what opens only once on the phone and tells the other devices just that it came.
+        Event::UndecryptableMessage(x)
+            if x.unavailable_type == UnavailableType::ViewOnce && !x.info.source.chat.is_newsletter() =>
+        {
+            vec![Signal::new("ViewOnce", json!({ "Info": info_fields(&x.info) }))]
+        }
+        Event::Receipt(receipt) => {
+            let kind = match &receipt.r#type {
+                ReceiptType::Delivered => "",
+                ReceiptType::Read => "read",
+                ReceiptType::ReadSelf => "read-self",
+                ReceiptType::Played => "played",
+                // The other kinds say nothing about who received the message.
+                _ => return vec![],
+            };
+            vec![Signal::new(
+                "Receipt",
+                with(
+                    source_fields(&receipt.source),
+                    json!({
+                        "MessageIDs": receipt.message_ids.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                        "Type": kind,
+                        "Timestamp": moment(receipt.timestamp),
+                    }),
+                ),
+            )]
+        }
+        Event::ChatPresence(update) => {
+            let (state, media) = match update.state {
+                ChatActivity::Typing => ("composing", ""),
+                ChatActivity::RecordingAudio => ("composing", "audio"),
+                _ => ("paused", ""),
+            };
+            vec![Signal::new(
+                "ChatPresence",
+                with(source_fields(&update.source), json!({ "State": state, "Media": media })),
+            )]
+        }
+        Event::Presence(update) => vec![Signal::new(
+            "Presence",
+            json!({
+                "From": update.from.to_string(),
+                "Unavailable": update.status == PresenceStatus::Unavailable,
+                "LastSeen": update.last_seen.map(moment),
+            }),
+        )],
+        Event::PinUpdate(x) => {
+            vec![setting("Pin", &x.jid, x.timestamp, "WASyncAction.PinAction", &x.action.encode_to_vec())]
+        }
+        Event::MuteUpdate(x) => {
+            vec![setting("Mute", &x.jid, x.timestamp, "WASyncAction.MuteAction", &x.action.encode_to_vec())]
+        }
+        Event::ArchiveUpdate(x) => {
+            vec![setting("Archive", &x.jid, x.timestamp, "WASyncAction.ArchiveChatAction", &x.action.encode_to_vec())]
+        }
+        Event::MarkChatAsReadUpdate(MarkChatAsReadUpdate { jid, timestamp, action, .. }) => {
+            vec![setting(
+                "MarkChatAsRead",
+                jid,
+                *timestamp,
+                "WASyncAction.MarkChatAsReadAction",
+                &action.encode_to_vec(),
+            )]
+        }
+        Event::StarUpdate(x) => vec![Signal::new(
+            "Star",
+            json!({
+                "ChatJID": x.chat_jid.to_string(),
+                "MessageID": x.message_id,
+                "IsFromMe": x.from_me,
+                "Timestamp": moment(x.timestamp),
+                "Action": protobuf("WASyncAction.StarAction", &x.action.encode_to_vec()),
+            }),
+        )],
+        Event::FavoriteStickerUpdate(x) => vec![Signal::new(
+            "FavoriteSticker",
+            json!({
+                "FileHash": x.filehash,
+                "Timestamp": moment(x.timestamp),
+                "Action": protobuf("WASyncAction.StickerAction", &x.action.encode_to_vec()),
+            }),
+        )],
+        Event::RemoveRecentStickerUpdate(x) => {
+            vec![Signal::new("ForgetSticker", json!({ "FileHash": x.filehash, "Timestamp": moment(x.timestamp) }))]
+        }
+        Event::DeleteMessageForMeUpdate(x) => vec![Signal::new(
+            "DeleteForMe",
+            json!({
+                "ChatJID": x.chat_jid.to_string(),
+                "MessageID": x.message_id,
+                "IsFromMe": x.from_me,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::IncomingCall(call) => calls(call),
+        // A call the phone missed while this device was away: it rang and ended.
+        Event::MissedCall(x) => vec![
+            ended_call("CallOffer", &x.from, &x.call_id, x.timestamp),
+            ended_call("CallTerminate", &x.from, &x.call_id, x.timestamp),
+        ],
+        Event::CallEndedElsewhere(x) => {
+            let answer = if x.outcome == ElsewhereOutcome::Accepted { "CallAccept" } else { "CallReject" };
+            let mut signals = vec![
+                ended_call("CallOffer", &x.from, &x.call_id, x.timestamp),
+                ended_call(answer, &x.from, &x.call_id, x.timestamp),
+            ];
+            if answer == "CallAccept" {
+                signals.push(ended_call("CallTerminate", &x.from, &x.call_id, x.timestamp));
+            }
+            signals
+        }
+        Event::AppStateSyncFailed(failed) => {
+            let named = |names: &Vec<String>, reason: &str| {
+                names
+                    .iter()
+                    .map(|name| Signal::new("AppStateSyncError", json!({ "Name": name, "Error": reason })))
+                    .collect::<Vec<_>>()
+            };
+            [named(&failed.fatal, "refused"), named(&failed.retryable, "interrupted")].concat()
+        }
+        _ => vec![],
+    }
+}
+
+fn ended_call(kind: &'static str, from: &Jid, id: &str, at: Timestamp) -> Signal {
+    let from = from.to_string();
+    Signal::new(kind, json!({ "From": from, "CallCreator": from, "CallID": id, "Timestamp": moment(at) }))
+}
+
+fn calls(call: &IncomingCall) -> Vec<Signal> {
+    let (kind, id, creator) = match &call.action {
+        CallAction::Offer { call_id, call_creator, .. } => ("CallOffer", call_id, call_creator),
+        CallAction::OfferNotice { call_id, call_creator, .. } => ("CallOfferNotice", call_id, call_creator),
+        CallAction::Accept { call_id, call_creator, .. } => ("CallAccept", call_id, call_creator),
+        CallAction::Reject { call_id, call_creator, .. } => ("CallReject", call_id, call_creator),
+        CallAction::Terminate { call_id, call_creator, .. } => ("CallTerminate", call_id, call_creator),
+        _ => return vec![],
+    };
+    let mut data = json!({
+        "From": call.from.to_string(),
+        "CallCreator": creator.to_string(),
+        "CallID": id,
+        "Timestamp": moment(call.timestamp.unwrap_or_else(time::now_utc)),
+    });
+    let more = match &call.action {
+        CallAction::Offer { caller_pn, is_video, group_jid, .. } => json!({
+            "CallCreatorAlt": text(caller_pn.as_ref()),
+            "Media": if *is_video { "video" } else { "audio" },
+            "GroupJID": text(group_jid.as_ref()),
+        }),
+        CallAction::OfferNotice { is_video, is_group, .. } => json!({
+            "Media": if *is_video { "video" } else { "audio" },
+            "Type": if *is_group { "group" } else { "" },
+        }),
+        _ => Value::Null,
+    };
+    data = with(data, more);
+    vec![Signal::new(kind, data)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use whatsapp_rust::types::events::*;
+    use whatsapp_rust::wacore::libsignal::crypto::aes_256_gcm_encrypt;
+    use whatsapp_rust::wacore::poll;
+    use whatsapp_rust::wacore::types::call::{CallEndedElsewhere, MissedCall, MissedReason};
+    use whatsapp_rust::waproto::protobuf::MessageField;
+    use whatsapp_rust::waproto::whatsapp as wa;
+
+    const PHONE: &str = "1555550100000@s.whatsapp.net";
+    const PRIVATE: &str = "77@lid";
+    const GROUP: &str = "444@g.us";
+
+    fn jid(text: &str) -> Jid {
+        text.parse().unwrap()
+    }
+
+    fn at() -> Timestamp {
+        time::from_secs(1_766_500_000).unwrap()
+    }
+
+    fn source(chat: &str, sender: &str, alt: Option<&str>) -> MessageSource {
+        MessageSource {
+            chat: jid(chat),
+            sender: jid(sender),
+            sender_alt: alt.map(jid),
+            is_group: chat == GROUP,
+            ..Default::default()
+        }
+    }
+
+    fn inbound(source: MessageSource, message: wa::Message) -> InboundMessage {
+        let mut info = MessageInfo { source, id: "M1".into(), timestamp: at(), ..Default::default() };
+        info.push_name = "Ana".into();
+        InboundMessage::builder().message(Arc::new(message)).info(Arc::new(info)).build()
+    }
+
+    fn said(text: &str) -> wa::Message {
+        let mut message = wa::Message::default();
+        message.conversation = Some(text.into());
+        message
+    }
+
+    fn poll() -> wa::Message {
+        let mut poll = wa::message::PollCreationMessage::default();
+        (poll.name, poll.selectable_options_count) = (Some("Almoço?".into()), Some(1));
+        for name in ["Pizza", "Massa"] {
+            let mut option = wa::message::poll_creation_message::Option::default();
+            option.option_name = Some(name.into());
+            poll.options.push(option);
+        }
+        let mut context = wa::MessageContextInfo::default();
+        context.message_secret = Some(vec![5; 32]);
+        let mut message = wa::Message::default();
+        message.poll_creation_message_v3 = MessageField::some(poll);
+        message.message_context_info = MessageField::some(context);
+        message
+    }
+
+    /// A vote for "Massa" in the poll P1 of the account, locked by the library with a fixed nonce so the file stays.
+    fn vote() -> wa::Message {
+        let mut choice = wa::message::PollVoteMessage::default();
+        choice.selected_options = vec![poll::compute_option_hash("Massa").to_vec()];
+        let (nonce, key) = ([3; 12], poll::derive_vote_encryption_key(&[5; 32], "P1", "88@lid", PRIVATE).unwrap());
+        let mut locked = vec![];
+        aes_256_gcm_encrypt(&key, &nonce, format!("P1\0{PRIVATE}").as_bytes(), &choice.encode_to_vec(), &mut locked)
+            .unwrap();
+        let ciphertext = poll::PollVoteCiphertext { enc_payload: &locked, enc_iv: &nonce };
+        let opened = poll::decrypt_poll_vote_with_secret(ciphertext, &[5; 32], "P1", "88@lid", PRIVATE).unwrap();
+        assert_eq!(opened, choice.selected_options);
+
+        let mut key = wa::MessageKey::default();
+        (key.remote_jid, key.from_me, key.id) = (Some(GROUP.into()), Some(false), Some("P1".into()));
+        key.participant = Some("88@lid".into());
+        let mut sealed = wa::message::PollEncValue::default();
+        (sealed.enc_payload, sealed.enc_iv) = (Some(locked), Some(nonce.to_vec()));
+        let mut update = wa::message::PollUpdateMessage::default();
+        update.poll_creation_message_key = MessageField::some(key);
+        update.vote = MessageField::some(sealed);
+        update.sender_timestamp_ms = Some(at().as_millis());
+        let mut message = wa::Message::default();
+        message.poll_update_message = MessageField::some(update);
+        message
+    }
+
+    fn receipt(kind: ReceiptType, from_me: bool) -> Event {
+        let source = MessageSource { is_from_me: from_me, ..source(PHONE, PHONE, None) };
+        Event::Receipt(
+            Receipt::builder()
+                .source(source)
+                .message_ids(vec!["M1".into()])
+                .timestamp(at())
+                .r#type(kind)
+                .offline(false)
+                .build(),
+        )
+    }
+
+    fn call(action: CallAction) -> Event {
+        Event::IncomingCall(Box::new(
+            IncomingCall::builder()
+                .from(jid(PRIVATE))
+                .stanza_id("S1".into())
+                .timestamp(at())
+                .offline(false)
+                .action(action)
+                .build(),
+        ))
+    }
+
+    /// One example of everything the app reads, built with the types of the library.
+    fn examples() -> Vec<Signal> {
+        let mut history = wa::HistorySync::default();
+        history.sync_type = wa::history_sync::HistorySyncType::RECENT;
+        history.progress = Some(40);
+        let mut conversation = wa::Conversation::default();
+        conversation.id = PHONE.into();
+        conversation.unread_count = Some(2);
+        history.conversations.push(conversation);
+
+        let mut mine = inbound(MessageSource { is_from_me: true, ..source(PRIVATE, "88@lid", None) }, said("eco"));
+        Arc::make_mut(&mut mine.info).source.recipient_alt = Some(jid(PHONE));
+        let mut signals = vec![
+            message(&inbound(source(PRIVATE, PRIVATE, Some(PHONE)), said("Olá")), &[]),
+            message(&inbound(source(GROUP, "77:3@lid", Some(PHONE)), said("no grupo")), &[]),
+            message(&mine, &[]),
+            message(&inbound(source(GROUP, PRIVATE, Some(PHONE)), poll()), &[]),
+            message(&inbound(source(GROUP, PRIVATE, Some(PHONE)), vote()), &["88@lid".into()]),
+            super::history(&history.encode_to_vec()),
+            media_retry(PHONE, "M1", false, Some("/v/new")),
+            media_retry(PHONE, "M1", false, None),
+        ];
+
+        let mut pin = wa::sync_action_value::PinAction::default();
+        pin.pinned = Some(true);
+        let mut mute = wa::sync_action_value::MuteAction::default();
+        (mute.muted, mute.mute_end_timestamp) = (Some(true), Some(-1));
+        let mut archive = wa::sync_action_value::ArchiveChatAction::default();
+        archive.archived = Some(false);
+        let mut unread = wa::sync_action_value::MarkChatAsReadAction::default();
+        unread.read = Some(false);
+        let mut star = wa::sync_action_value::StarAction::default();
+        star.starred = Some(true);
+        let mut sticker = wa::sync_action_value::StickerAction::default();
+        (sticker.is_favorite, sticker.mimetype) = (Some(true), Some("image/webp".into()));
+        (sticker.direct_path, sticker.media_key) = (Some("/v/sticker".into()), Some(vec![7; 32]));
+        let sticker_hash = STANDARD.encode([9; 32]);
+        let id = String::from("C1");
+        let creator = jid(PRIVATE);
+        let withheld = inbound(source(PRIVATE, PRIVATE, Some(PHONE)), wa::Message::default());
+        let events = [
+            Event::UndecryptableMessage(
+                UndecryptableMessage::builder()
+                    .info(withheld.info.clone())
+                    .is_unavailable(true)
+                    .unavailable_type(UnavailableType::ViewOnce)
+                    .decrypt_fail_mode(DecryptFailMode::Show)
+                    .build(),
+            ),
+            receipt(ReceiptType::Delivered, false),
+            receipt(ReceiptType::Read, false),
+            receipt(ReceiptType::Played, false),
+            receipt(ReceiptType::ReadSelf, true),
+            Event::ChatPresence(
+                ChatPresenceUpdate::builder()
+                    .source(source(GROUP, PRIVATE, Some(PHONE)))
+                    .state(ChatActivity::RecordingAudio)
+                    .build(),
+            ),
+            Event::ChatPresence(
+                ChatPresenceUpdate::builder().source(source(PHONE, PHONE, None)).state(ChatActivity::Idle).build(),
+            ),
+            Event::Presence(PresenceUpdate::builder().from(jid(PHONE)).status(PresenceStatus::Available).build()),
+            Event::Presence(
+                PresenceUpdate::builder().from(jid(PHONE)).status(PresenceStatus::Unavailable).last_seen(at()).build(),
+            ),
+            Event::PinUpdate(
+                PinUpdate::builder().jid(jid(GROUP)).timestamp(at()).action(Box::new(pin)).from_full_sync(true).build(),
+            ),
+            Event::MuteUpdate(
+                MuteUpdate::builder()
+                    .jid(jid(PHONE))
+                    .timestamp(at())
+                    .action(Box::new(mute))
+                    .from_full_sync(true)
+                    .build(),
+            ),
+            Event::ArchiveUpdate(
+                ArchiveUpdate::builder()
+                    .jid(jid(PHONE))
+                    .timestamp(at())
+                    .action(Box::new(archive))
+                    .from_full_sync(false)
+                    .build(),
+            ),
+            Event::MarkChatAsReadUpdate(
+                MarkChatAsReadUpdate::builder()
+                    .jid(jid(PHONE))
+                    .timestamp(at())
+                    .action(Box::new(unread))
+                    .from_full_sync(false)
+                    .build(),
+            ),
+            Event::StarUpdate(
+                StarUpdate::builder()
+                    .chat_jid(jid(PHONE))
+                    .message_id("M1".into())
+                    .from_me(false)
+                    .timestamp(at())
+                    .action(Box::new(star))
+                    .from_full_sync(true)
+                    .build(),
+            ),
+            Event::FavoriteStickerUpdate(
+                FavoriteStickerUpdate::builder()
+                    .filehash(sticker_hash.clone())
+                    .timestamp(at())
+                    .action(Box::new(sticker))
+                    .from_full_sync(true)
+                    .build(),
+            ),
+            Event::RemoveRecentStickerUpdate(
+                RemoveRecentStickerUpdate::builder()
+                    .filehash(sticker_hash)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .from_full_sync(false)
+                    .build(),
+            ),
+            Event::DeleteMessageForMeUpdate(
+                DeleteMessageForMeUpdate::builder()
+                    .chat_jid(jid(PHONE))
+                    .message_id("M1".into())
+                    .from_me(false)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .from_full_sync(false)
+                    .build(),
+            ),
+            call(CallAction::Offer {
+                call_id: id.clone(),
+                call_creator: creator.clone(),
+                caller_pn: Some(jid(PHONE)),
+                caller_country_code: None,
+                device_class: None,
+                joinable: false,
+                is_video: true,
+                audio: vec![],
+                group_jid: None,
+            }),
+            call(CallAction::Terminate {
+                call_id: id.clone(),
+                call_creator: creator.clone(),
+                reason: None,
+                duration: None,
+                audio_duration: None,
+            }),
+            Event::MissedCall(MissedCall::new(jid(PHONE), "C2".into(), at(), MissedReason::Offline)),
+            Event::CallEndedElsewhere(CallEndedElsewhere::new(
+                jid(PHONE),
+                "C3".into(),
+                at(),
+                ElsewhereOutcome::Rejected,
+            )),
+            Event::AppStateSyncFailed(
+                AppStateSyncFailed::builder()
+                    .fatal(vec!["regular_low".into()])
+                    .retryable(vec![])
+                    .skipped(vec![])
+                    .connected(true)
+                    .build(),
+            ),
+        ];
+        signals.extend(events.iter().flat_map(translate));
+        signals
+    }
+
+    /// The tests of the app read the same file. After changing the contract on purpose, write it again with
+    /// `UPDATE_CONTRACT=1` and run the tests of both sides.
+    #[test]
+    fn the_events_are_the_ones_the_app_reads() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/contract/events.ndjson");
+        let written: String =
+            examples().iter().map(|x| format!("{}\n", json!({ "type": x.kind, "data": x.data }))).collect();
+        if std::env::var_os("UPDATE_CONTRACT").is_some() {
+            std::fs::write(path, &written).unwrap();
+        }
+        let expected = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+        for (written, expected) in written.lines().zip(expected.lines()) {
+            assert_eq!(written, expected);
+        }
+        assert_eq!(written.lines().count(), expected.lines().count());
+    }
+
+    #[test]
+    fn a_message_already_stored_by_the_hook_is_not_sent_again() {
+        let batch = |committed| {
+            Event::Messages(
+                MessageBatch::builder()
+                    .messages(vec![inbound(source(PHONE, PHONE, None), said("oi"))].into())
+                    .origin(BatchOrigin::Live)
+                    .hook_committed(committed)
+                    .build(),
+            )
+        };
+        assert_eq!(translate(&batch(true)), []);
+        assert_eq!(translate(&batch(false)).len(), 1);
+    }
+
+    #[test]
+    fn a_sender_is_known_by_the_number_and_by_the_private_id() {
+        let names = sender_names(&inbound(source(GROUP, "77:3@lid", Some(PHONE)), said("oi")));
+        let found: Vec<_> = names.iter().map(|x| (x.jid.as_str(), x.push_name.as_deref())).collect();
+        assert_eq!(found, [(PRIVATE, Some("Ana")), (PHONE, Some("Ana"))]);
+        let mine = MessageSource { is_from_me: true, ..source(PHONE, PHONE, None) };
+        assert_eq!(sender_names(&inbound(mine, said("oi"))), []);
+    }
+
+    #[test]
+    fn a_saved_contact_is_named_under_every_id() {
+        let mut action = wa::sync_action_value::ContactAction::default();
+        action.full_name = Some("Ana Souza".into());
+        action.lid_jid = Some(PRIVATE.into());
+        let event = Event::ContactUpdate(
+            ContactUpdate::builder()
+                .jid(jid(PHONE))
+                .timestamp(at())
+                .action(Box::new(action))
+                .from_full_sync(true)
+                .build(),
+        );
+        let names = contact_names(&event);
+        let found: Vec<_> = names.iter().map(|x| (x.jid.as_str(), x.full_name.as_deref())).collect();
+        assert_eq!(found, [(PHONE, Some("Ana Souza")), (PRIVATE, Some("Ana Souza"))]);
+    }
+}

@@ -1,0 +1,77 @@
+using System.Net;
+
+namespace WhatsAppRust.NET;
+
+public sealed partial class WhatsAppClient
+{
+    /// <summary>The names known for each person: from the address book, the one the person chose and the one of the business.</summary>
+    public Task<Contact[]> GetContactsAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/contacts", null, WireJson.Default.ContactArray, cancellationToken);
+
+    /// <summary>Which phone numbers use WhatsApp, and the JID of each. Give them with the country code.</summary>
+    public Task<PhoneNumber[]> CheckPhonesAsync(IReadOnlyList<string> phones, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(phones);
+        return ReadAsync(HttpMethod.Post, "v1/users/on-whatsapp", Json(new(phones), WireJson.Default.PhonesRequest), WireJson.Default.PhoneNumberArray, cancellationToken);
+    }
+
+    /// <summary>The about text and the business name of people, by JID.</summary>
+    public Task<Dictionary<string, UserInfo>> GetUsersAsync(IReadOnlyList<string> jids, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(jids);
+        return ReadAsync(HttpMethod.Post, "v1/users/info", Json(new(jids), WireJson.Default.UsersRequest), WireJson.Default.DictionaryStringUserInfo, cancellationToken);
+    }
+
+    /// <summary>The picture of a person or a group; null when there is none or it is hidden from this account.</summary>
+    public async Task<Picture?> GetPictureAsync(string jid, bool preview = false, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jid);
+        try
+        {
+            return await ReadAsync(HttpMethod.Post, "v1/users/profile-picture", Json(new(jid, preview), WireJson.Default.PictureRequest),
+                WireJson.Default.Picture, cancellationToken).ConfigureAwait(false);
+        }
+        catch (WhatsAppException error) when (error.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Starts to receive the Presence events of a person: online, and last seen when they allow it.</summary>
+    public Task SubscribePresenceAsync(string jid, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Post, "v1/users/presence/subscribe", Json(new(jid), WireJson.Default.JidRequest), cancellationToken);
+
+    /// <summary>Shows this account as online or not. While it is online, the phone does not notify new messages.</summary>
+    public Task SetPresenceAsync(bool online, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Post, "v1/presence", Json(new(online ? "available" : "unavailable"), WireJson.Default.PresenceRequest), cancellationToken);
+
+    /// <summary>Shows in a chat that this account is typing, recording, or no longer.</summary>
+    public Task SetTypingAsync(string chat, TypingState state, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(chat);
+        return DoAsync(HttpMethod.Post, "v1/chats/presence", Json(new(chat, state == TypingState.Paused ? "paused" : "composing",
+            state == TypingState.Recording ? "audio" : ""), WireJson.Default.TypingRequest), cancellationToken);
+    }
+
+    /// <summary>What WhatsApp says about the linked number.</summary>
+    public Task<Account> GetAccountAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/account", null, WireJson.Default.Account, cancellationToken);
+
+    /// <summary>Changes the picture of the account, a JPEG.</summary>
+    public Task SetProfilePictureAsync(byte[] jpeg, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Put, "v1/profile/photo", Binary(jpeg), cancellationToken);
+
+    /// <summary>The privacy settings of the account, such as <c>last</c>: <c>contacts</c>, in the words of WhatsApp.</summary>
+    public Task<Dictionary<string, string>> GetPrivacyAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/privacy", null, WireJson.Default.DictionaryStringString, cancellationToken);
+
+    /// <summary>Changes one privacy setting, with the names <see cref="GetPrivacyAsync"/> gives.</summary>
+    public Task SetPrivacyAsync(string category, string value, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Put, "v1/privacy", Json(new(category, value), WireJson.Default.PrivacyRequest), cancellationToken);
+
+    public Task<BlockedPerson[]> GetBlockedAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/blocked", null, WireJson.Default.BlockedPersonArray, cancellationToken);
+
+    public Task SetBlockedAsync(string jid, bool blocked, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Put, "v1/blocked", Json(new(jid, blocked), WireJson.Default.BlockRequest), cancellationToken);
+}

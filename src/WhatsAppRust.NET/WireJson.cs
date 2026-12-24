@@ -1,0 +1,72 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace WhatsAppRust.NET;
+
+internal sealed record EventFrame(uint HandlerId, ulong Sequence, string? Type, JsonElement Data);
+internal sealed record EventResult(uint HandlerId, ulong Sequence, bool Success);
+internal sealed record SendRequest(string Recipient, byte[] Message, SendOptions Options);
+internal sealed record SendOptions(string? Id);
+internal sealed record ReadRequest(string ChatJid, string SenderJid, IReadOnlyList<string> Ids);
+internal sealed record HistoryRequest(string ChatJid, string Id, bool IsFromMe, DateTimeOffset Timestamp, int Count);
+internal sealed record VoteRequest(string ChatJid, string Id, string? CreatorJid, byte[] Secret, IReadOnlyList<string> Options);
+internal sealed record DownloadRequest(string ProtobufType, byte[] Protobuf);
+internal sealed record MediaRetryRequest(string ChatJid, string? SenderJid, bool IsFromMe, string Id, byte[] MediaKey);
+internal sealed record PhonesRequest(IReadOnlyList<string> Phones);
+internal sealed record UsersRequest(IReadOnlyList<string> Jids);
+internal sealed record PictureRequest(string Jid, bool Preview);
+internal sealed record JidRequest(string Jid);
+internal sealed record PresenceRequest(string State);
+internal sealed record TypingRequest(string ChatJid, string State, string Media);
+internal sealed record PrivacyRequest(string Category, string Value);
+internal sealed record BlockRequest(string Jid, bool Blocked);
+internal sealed record CreateGroupRequest(string Name, IReadOnlyList<string> Participants);
+internal sealed record ParticipantsRequest(IReadOnlyList<string> Participants, string Action);
+internal sealed record AppStateRequest(string Type, IReadOnlyList<AppStateChange> Mutations);
+internal sealed record CollectionRequest(string Name, bool FullSync);
+internal sealed record RejectCallRequest(string CallerJid, string CallId);
+
+// The requests and answers are in camel case and the events in Pascal case, as WhatsApp clients name them.
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(ConnectionStatus))]
+[JsonSerializable(typeof(PairingUpdate))]
+[JsonSerializable(typeof(SentMessage))]
+[JsonSerializable(typeof(StatusAudience))]
+[JsonSerializable(typeof(UploadedMedia))]
+[JsonSerializable(typeof(Contact[]))]
+[JsonSerializable(typeof(PhoneNumber[]))]
+[JsonSerializable(typeof(Dictionary<string, UserInfo>))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(Picture))]
+[JsonSerializable(typeof(Account))]
+[JsonSerializable(typeof(BlockedPerson[]))]
+[JsonSerializable(typeof(Group[]))]
+[JsonSerializable(typeof(ParticipantChange[]))]
+[JsonSerializable(typeof(MessageInfo))]
+[JsonSerializable(typeof(Receipt))]
+[JsonSerializable(typeof(Presence))]
+[JsonSerializable(typeof(ChatPresence))]
+[JsonSerializable(typeof(CallSignal))]
+[JsonSerializable(typeof(MediaRetry))]
+[JsonSerializable(typeof(EventFrame))]
+[JsonSerializable(typeof(EventResult))]
+[JsonSerializable(typeof(SendRequest))]
+[JsonSerializable(typeof(ReadRequest))]
+[JsonSerializable(typeof(HistoryRequest))]
+[JsonSerializable(typeof(VoteRequest))]
+[JsonSerializable(typeof(DownloadRequest))]
+[JsonSerializable(typeof(MediaRetryRequest))]
+[JsonSerializable(typeof(PhonesRequest))]
+[JsonSerializable(typeof(UsersRequest))]
+[JsonSerializable(typeof(PictureRequest))]
+[JsonSerializable(typeof(JidRequest))]
+[JsonSerializable(typeof(PresenceRequest))]
+[JsonSerializable(typeof(TypingRequest))]
+[JsonSerializable(typeof(PrivacyRequest))]
+[JsonSerializable(typeof(BlockRequest))]
+[JsonSerializable(typeof(CreateGroupRequest))]
+[JsonSerializable(typeof(ParticipantsRequest))]
+[JsonSerializable(typeof(AppStateRequest))]
+[JsonSerializable(typeof(CollectionRequest))]
+[JsonSerializable(typeof(RejectCallRequest))]
+internal sealed partial class WireJson : JsonSerializerContext;

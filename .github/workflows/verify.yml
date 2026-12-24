@@ -1,0 +1,214 @@
+name: Verify
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VERSION: ${{ inputs.version || '0.0.0-ci' }}
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  repository:
+    name: Commits and upstream mapping
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Commit messages
+        if: github.event_name == 'pull_request'
+        run: bash scripts/check-commit-messages.sh '${{ github.event.pull_request.base.sha }}' '${{ github.event.pull_request.head.sha }}'
+      - run: rustup toolchain install
+      - name: Check the tool that reads whatsapp-rust
+        working-directory: tools/upstream-api
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      - name: The inventory and the protobuf match the pinned whatsapp-rust
+        run: |
+          bash scripts/fetch-upstream.sh "$(bash scripts/pinned-upstream.sh)" "$RUNNER_TEMP/upstream"
+          cargo run --quiet --locked --manifest-path tools/upstream-api/Cargo.toml -- check "$RUNNER_TEMP/upstream" docs
+          bash scripts/sync-proto.sh "$RUNNER_TEMP/upstream"
+          git diff --exit-code
+
+  bridge:
+    name: Bridge ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu, so that the bridge runs on systems with glibc 2.35 or later.
+          - { platform: linux-x64, runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu, test: true }
+          - { platform: linux-arm64, runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, test: true }
+          - { platform: win-x64, runner: windows-latest, target: x86_64-pc-windows-msvc, test: true }
+          - { platform: win-arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc, test: true }
+          - { platform: osx-arm64, runner: macos-latest, target: aarch64-apple-darwin, test: true }
+          - { platform: osx-x64, runner: macos-latest, target: x86_64-apple-darwin, test: false }
+    env:
+      BRIDGE_VERSION: ${{ inputs.version || '0.0.0-ci' }}
+      # Windows needs no Visual C++ runtime installed.
+      RUSTFLAGS: ${{ startsWith(matrix.platform, 'win') && '-C target-feature=+crt-static' || '' }}
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+    defaults:
+      run:
+        shell: bash
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install && rustup target add ${{ matrix.target }}
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            bridge/target
+          key: bridge-${{ matrix.platform }}-${{ hashFiles('rust-toolchain.toml', 'bridge/Cargo.lock') }}
+          restore-keys: bridge-${{ matrix.platform }}-
+      - name: Format and lint
+        if: matrix.platform == 'linux-x64'
+        run: |
+          cargo fmt --check
+          cargo clippy --release --locked --all-targets --target ${{ matrix.target }} -- -D warnings
+      - name: Test
+        if: matrix.test
+        run: cargo test --release --locked --target ${{ matrix.target }}
+      - name: Build
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }}
+          mkdir -p ../artifacts/bridge
+          cp target/${{ matrix.target }}/release/whatsapp-bridge${{ startsWith(matrix.platform, 'win') && '.exe' || '' }} ../artifacts/bridge/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bridge-${{ matrix.platform }}
+          path: artifacts/bridge/*
+          if-no-files-found: error
+
+  dotnet:
+    name: .NET ${{ matrix.platform }}
+    needs: bridge
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x64, runner: ubuntu-latest }
+          - { platform: win-x64, runner: windows-latest }
+          - { platform: osx-arm64, runner: macos-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: bridge-${{ matrix.platform }}
+          path: artifacts/bridge
+      - run: dotnet restore WhatsAppRust.NET.slnx --locked-mode
+      - run: dotnet build WhatsAppRust.NET.slnx --configuration Release --no-restore
+      - name: Format
+        if: matrix.platform == 'linux-x64'
+        run: dotnet format WhatsAppRust.NET.slnx --no-restore --verify-no-changes
+      - name: Test with the real bridge
+        run: |
+          chmod +x artifacts/bridge/*
+          export WHATSAPP_BRIDGE="$(ls "$PWD"/artifacts/bridge/*)"
+          [[ "$RUNNER_OS" != Windows ]] || WHATSAPP_BRIDGE="$(cygpath -w "$WHATSAPP_BRIDGE")"
+          dotnet test --project tests/WhatsAppRust.NET.Tests --configuration Release --no-build --results-directory artifacts/tests \
+            --coverage --coverage-output-format cobertura --coverage-output coverage.xml --coverage-settings tests/coverage.config.xml
+          bash scripts/check-coverage.sh artifacts/tests/coverage.xml | tee -a "$GITHUB_STEP_SUMMARY"
+
+  package:
+    name: Package
+    needs: bridge
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bridge-*
+          path: artifacts/downloaded
+      - name: Pack every bridge and its licenses
+        run: |
+          mkdir -p artifacts/bridges artifacts/package
+          for folder in artifacts/downloaded/bridge-*; do
+            chmod +x "$folder"/*
+            mv "$folder" "artifacts/bridges/${folder##*/bridge-}"
+          done
+          [[ "$(ls artifacts/bridges | wc -l)" == 6 ]]
+          rustup toolchain install
+          bash scripts/collect-licenses.sh artifacts/bridges/licenses
+          dotnet pack src/WhatsAppRust.NET --configuration Release --output artifacts/package -p:Version="$VERSION" -p:ContinuousIntegrationBuild=true
+          for folder in artifacts/bridges/*-*; do
+            name="whatsapp-bridge-$VERSION-${folder##*/}"
+            mkdir -p "artifacts/$name"
+            cp -r "$folder"/* artifacts/bridges/licenses LICENSE bridge/NOTICE.md "artifacts/$name/"
+            if [[ "$name" == *-win-* ]]; then (cd artifacts && zip -qr "package/$name.zip" "$name"); else tar -C artifacts -czf "artifacts/package/$name.tar.gz" "$name"; fi
+          done
+          ls -l artifacts/package
+          unzip -l "artifacts/package/WhatsAppRust.NET.$VERSION.nupkg" | grep -v licenses/
+          [[ "$(unzip -l "artifacts/package/WhatsAppRust.NET.$VERSION.nupkg" | grep -c 'runtimes/.*/native/whatsapp-bridge')" == 6 ]]
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: artifacts/package/*
+          if-no-files-found: error
+
+  smoke:
+    name: Use the package on ${{ matrix.platform }}
+    needs: package
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x64, runner: ubuntu-22.04 }
+          - { platform: linux-arm64, runner: ubuntu-22.04-arm }
+          - { platform: win-x64, runner: windows-latest }
+          - { platform: win-arm64, runner: windows-11-arm }
+          - { platform: osx-arm64, runner: macos-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: packages
+      - name: Run it as usual and compiled ahead of time
+        run: |
+          export RestoreAdditionalProjectSources="$PWD/packages"
+          [[ "$RUNNER_OS" != Windows ]] || RestoreAdditionalProjectSources="$(cygpath -w "$RestoreAdditionalProjectSources")"
+          export SmokeVersion="$VERSION"
+          dotnet run --project tests/PackageSmoke --configuration Release
+          dotnet publish tests/PackageSmoke --configuration Release --runtime ${{ matrix.platform }} --output published
+          ./published/PackageSmoke

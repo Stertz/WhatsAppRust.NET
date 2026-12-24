@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/WhatsAppRust.NET/WhatsAppRust.NET.csproj" />
+  <Project Path="tests/WhatsAppRust.NET.Tests/WhatsAppRust.NET.Tests.csproj" />
+  <Project Path="samples/Quickstart/Quickstart.csproj" />
+</Solution>

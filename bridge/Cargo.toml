@@ -1,0 +1,33 @@
+[package]
+name = "whatsapp-bridge"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+license = "MIT"
+repository = "https://github.com/Stertz/WhatsAppRust.NET"
+description = "Loopback HTTP bridge between WhatsAppRust.NET and one WhatsApp session"
+
+[dependencies]
+async-channel = "2"
+async-trait = "0.1"
+axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+env_logger = { version = "0.11", default-features = false }
+flate2 = "1.1"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = "0.1"
+# Pinned to a commit: the library changes its API between releases. scripts/update-upstream.sh raises it.
+whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "3e8f57a6babc8e22ecf2a9dae6477f119b0ac011", features = ["voip"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+
+[profile.release]
+strip = "symbols"
+lto = "thin"

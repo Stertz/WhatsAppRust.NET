@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>WhatsAppRust.NET</PackageId>
+    <Authors>Lucas Fernando Padilha Stertz</Authors>
+    <Description>WhatsApp for .NET: link a number, send and receive messages, files, groups and calls. Runs the Rust library whatsapp-rust in a small local process that comes in the package.</Description>
+    <PackageTags>whatsapp;whatsapp-web;whatsapp-rust;messaging;bot</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/Stertz/WhatsAppRust.NET</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Stertz/WhatsAppRust.NET.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IsAotCompatible>true</IsAotCompatible>
+    <DebugType>embedded</DebugType>
+    <!-- The bridges of every platform: artifacts/bridges/<platform>/whatsapp-bridge. The release fills it. -->
+    <BridgesDirectory Condition="'$(BridgesDirectory)' == ''">$(MSBuildThisFileDirectory)../../artifacts/bridges/</BridgesDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <Protobuf Include="../../proto/whatsapp.proto" ProtoRoot="../../proto" GrpcServices="None" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../bridge/NOTICE.md" Pack="true" PackagePath="/" />
+    <None Include="$(BridgesDirectory)*/whatsapp-bridge*" Pack="true" PackagePath="runtimes/%(RecursiveDir)native/" Visible="false" />
+    <None Include="$(BridgesDirectory)licenses/**" Pack="true" PackagePath="licenses/%(RecursiveDir)" Visible="false" />
+    <InternalsVisibleTo Include="WhatsAppRust.NET.Tests" />
+  </ItemGroup>
+</Project>
