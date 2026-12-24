@@ -42,7 +42,7 @@
 {"data":{"Action":{"protobuf":"CgJvaRIPT2zDoSwgdHVkbyBiZW0/","protobufType":"WASyncAction.QuickReplyAction"},"ID":"1","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"QuickReply"}
 {"data":{"IsConnected":true},"type":"Connection"}
 {"data":{},"type":"Replaced"}
-{"data":{"Reason":"too many people blocked you","Seconds":3600},"type":"TemporaryBan"}
+{"data":{"Reason":"102: too many people blocked you","Seconds":3600},"type":"TemporaryBan"}
 {"data":{"EndsAt":"2025-12-23T14:26:40.000Z","IsActive":true,"Kind":"DEFAULT"},"type":"Restriction"}
 {"data":{"Chat":"77@lid","Key":"BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY=","KeyID":"K1"},"type":"ScheduledRevealed"}
 {"data":{"KeyID":"K1","Status":"SUCCESS","WasPosted":true},"type":"ScheduledPosted"}
