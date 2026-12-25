@@ -2,7 +2,7 @@
 
 <!-- Written by tools/upstream-api from upstream-api.tsv. -->
 
-181 of the 376 methods and events an application can use are available, and 195 are not made yet. Another 113 are left out: they only make sense inside of the library.
+181 of the 377 methods and events an application can use are available, and 196 are not made yet. Another 113 are left out: they only make sense inside of the library.
 
 ## AppStateSettings (0/3)
 
@@ -70,7 +70,7 @@ Not yet: `agents`, `agents_if_complete`, `assign_chat`, `assigned_agent`, `assig
 | `send_paused` | `SetTypingAsync` |
 | `send_recording` | `SetTypingAsync` |
 
-## Client (44/74)
+## Client (44/75)
 
 | whatsapp-rust | .NET |
 | --- | --- |
@@ -119,7 +119,7 @@ Not yet: `agents`, `agents_if_complete`, `assign_chat`, `assigned_agent`, `assig
 | `upload` | `UploadAsync` |
 | `wait_for_session_ready` | `WaitUntilReadyAsync` |
 
-Not yet: `cancel_pair_code`, `download_to_writer`, `edit_message_encrypted_raw`, `fetch_message_history_with_id`, `fetch_sticker_pack`, `generate_link_preview`, `keep_message`, `keep_message_raw`, `mark_as_played_with_visibility`, `mark_as_read_with_visibility`, `mark_message_played_with_visibility`, `mark_message_read_with_visibility`, `memory_report`, `pause`, `reachability`, `reconnect`, `reconnect_immediately`, `remove_app_state_action`, `request_full_history_sync`, `request_full_history_sync_with_id`, `resume`, `send_passkey_confirmation`, `send_passkey_response`, `send_spam_report`, `send_text_with_link_preview`, `set_force_active_delivery_receipts`, `set_privacy_disallowed_list`, `set_skip_history_sync`, `stats`, `upload_stream`.
+Not yet: `cancel_pair_code`, `download_to_writer`, `edit_message_encrypted_raw`, `fetch_message_history_with_id`, `fetch_sticker_pack`, `generate_link_preview`, `keep_message`, `keep_message_raw`, `mark_as_played_with_visibility`, `mark_as_read_with_visibility`, `mark_message_played_with_visibility`, `mark_message_read_with_visibility`, `memory_report`, `pause`, `reachability`, `reconnect`, `reconnect_immediately`, `remove_app_state_action`, `request_full_history_sync`, `request_full_history_sync_with_id`, `resume`, `send_passkey_confirmation`, `send_passkey_response`, `send_spam_report`, `send_text_with_link_preview`, `set_force_active_delivery_receipts`, `set_privacy_disallowed_list`, `set_skip_history_sync`, `stats`, `typed_http_client`, `upload_stream`.
 
 Left out: `ab_prop_enabled`, `ab_prop_str`, `ab_props_fetch_enabled`, `acknowledge_stanza`, `acquire_decrypted_payload_forwarding`, `acquire_enc_decrypt_failed_forwarding`, `acquire_raw_node_forwarding`, `acquire_sent_frame_forwarding`, `add_lid_pn_mapping`, `add_lid_pn_mappings`, `add_stanza_interceptor`, `auto_reconnect_enabled`, `clean_dirty_bits`, `connect`, `device_memo_stats`, `ensure_pre_keys`, `ensure_primary_app_state_key`, `execute`, `execute_streaming`, `fetch_props`, `flush_pending_signal_state`, `generate_link_preview_with`, `has_enc_handler`, `http_client`, `identity_tags`, `is_lid_migrated`, `is_mobile_primary`, `is_paused`, `is_session_ready`, `is_socket_ready`, `mobile_primary`, `persistence_manager`, `plugin`, `plugin_event_router`, `plugin_manifests`, `plugin_stats`, `pq_signal_policy`, `presence_policy`, `primary_link_preview_support`, `process_sync_task`, `query_usync`, `refresh_media_conn`, `refresh_pre_keys`, `refresh_pre_keys_with_count`, `reject_stanza`, `replay_history_sync_notification`, `request_message_retry`, `resource_report`, `retransmit_message`, `retry_pdo_placeholder_resend_request`, `rotate_signed_pre_key`, `run_cache_maintenance`, `send_digest_key_bundle`, `send_history_sync_server_error_receipt`, `send_iq`, `send_iq_node`, `send_node`, `send_pdo_placeholder_resend_request`, `send_raw_bytes`, `set_ab_props_fetch`, `set_auto_reconnect`, `set_client_profile`, `set_device_props`, `set_group_notification_facts_provider`, `set_passive`, `set_passkey_authenticator`, `set_pq_signal_policy`, `set_presence_policy`, `set_relay_datagram_dialer`, `set_relay_transport_provider`, `set_resend_rate_limit`, `set_wanted_pre_key_count`, `shutdown_signal`, `signal_shutdown_sync`, `skip_history_sync_enabled`, `store_release`, `subscribe_chatstate_handler`, `validate_digest_key`, `wait_for_node`, `wait_for_sent_node`, `wait_for_socket_ready`, `wait_for_startup_sync`, `wait_until_reachable`, `wanted_pre_key_count`.
 

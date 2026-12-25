@@ -196,6 +196,7 @@ Client::store_release	excluded	-
 Client::subscribe	complete	ListenAsync
 Client::subscribe_chatstate_handler	excluded	-
 Client::subscribe_handler	complete	ListenAsync
+Client::typed_http_client	pending	-
 Client::unpin_message	complete	UnpinMessageAsync
 Client::unpin_message_raw	complete	UnpinMessageAsync
 Client::upload	complete	UploadAsync
