@@ -1,8 +1,15 @@
 # WhatsAppRust.NET
 
-[![Release](https://github.com/Stertz/WhatsAppRust.NET/actions/workflows/release.yml/badge.svg)](https://github.com/Stertz/WhatsAppRust.NET/actions/workflows/release.yml)
-[![Upstream](https://github.com/Stertz/WhatsAppRust.NET/actions/workflows/upstream.yml/badge.svg)](https://github.com/Stertz/WhatsAppRust.NET/actions/workflows/upstream.yml)
+[![Release](https://github.com/Stertz/WhatsAppRust.NET/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Stertz/WhatsAppRust.NET/actions/workflows/release.yml)
+[![Upstream](https://github.com/Stertz/WhatsAppRust.NET/actions/workflows/upstream.yml/badge.svg?branch=main)](https://github.com/Stertz/WhatsAppRust.NET/actions/workflows/upstream.yml)
+[![NuGet](https://img.shields.io/nuget/v/WhatsAppRust.NET?logo=nuget&label=NuGet)](https://www.nuget.org/packages/WhatsAppRust.NET)
+[![GitHub Release](https://img.shields.io/github/v/release/Stertz/WhatsAppRust.NET?label=release&logo=github)](https://github.com/Stertz/WhatsAppRust.NET/releases)
+[![Coverage](https://img.shields.io/badge/coverage-96.8%25-brightgreen?logo=dotnet)](https://github.com/Stertz/WhatsAppRust.NET/actions/workflows/release.yml)
 [![whatsapp-rust API](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FStertz%2FWhatsAppRust.NET%2Fmain%2Fdocs%2Fcoverage.json)](https://github.com/Stertz/WhatsAppRust.NET/blob/main/docs/compatibility.md)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![Rust 1.95](https://img.shields.io/badge/Rust-1.95-DEA584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Native AOT](https://img.shields.io/badge/Native_AOT-compatible-512BD4?logo=dotnet&logoColor=white)](https://learn.microsoft.com/dotnet/core/deploying/native-aot/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Stertz/WhatsAppRust.NET/blob/main/LICENSE)
 
 WhatsApp for .NET, on top of the Rust library [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust). Link a number as another device, then send and receive messages, files, groups, status updates and calls.
 
@@ -12,7 +19,7 @@ The library runs a small process, the bridge, for each number. It comes in the p
 
 ## Start
 
-Needs .NET 10 or later. Get the package from the [releases](https://github.com/Stertz/WhatsAppRust.NET/releases), or from nuget.org when it is there, and reference `WhatsAppRust.NET`.
+Needs .NET 10 or later. Install `WhatsAppRust.NET` from [nuget.org](https://www.nuget.org/packages/WhatsAppRust.NET) or download the package from the [releases](https://github.com/Stertz/WhatsAppRust.NET/releases).
 
 ```csharp
 using WhatsAppRust.NET;

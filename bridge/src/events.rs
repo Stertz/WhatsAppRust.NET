@@ -253,6 +253,60 @@ pub fn translate(event: &Event) -> Vec<Signal> {
                 "Timestamp": moment(x.timestamp),
             }),
         )],
+        Event::FavoritesUpdate(x) => vec![Signal::new(
+            "Favorites",
+            json!({
+                "Chats": x.action.favorites.iter().filter_map(|f| f.id.clone()).collect::<Vec<_>>(),
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::ClearChatUpdate(x) => vec![Signal::new(
+            "ClearChat",
+            json!({
+                "JID": x.jid.to_string(),
+                "DeleteStarred": x.delete_starred,
+                "DeleteMedia": x.delete_media,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::DeleteChatUpdate(x) => vec![Signal::new(
+            "DeleteChat",
+            json!({
+                "JID": x.jid.to_string(),
+                "DeleteMedia": x.delete_media,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::LockChatUpdate(x) => vec![Signal::new(
+            "LockChat",
+            json!({
+                "JID": x.jid.to_string(),
+                "Locked": x.action.locked.unwrap_or(false),
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::UserStatusMuteUpdate(x) => vec![Signal::new(
+            "StatusMute",
+            json!({
+                "JID": x.jid.to_string(),
+                "Muted": x.muted,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::DisableLinkPreviewsUpdate(x) => vec![Signal::new(
+            "LinkPreviews",
+            json!({
+                "Disabled": x.previews_disabled,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::UnarchiveChatsSettingUpdate(x) => vec![Signal::new(
+            "KeepArchived",
+            json!({
+                "Keep": !x.unarchive_chats,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
         Event::GroupUpdate(x) => vec![Signal::new(
             "Group",
             with(
@@ -448,12 +502,13 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use whatsapp_rust::types::events::*;
+    use whatsapp_rust::types::message::AddressingMode;
     use whatsapp_rust::wacore::libsignal::crypto::aes_256_gcm_encrypt;
     use whatsapp_rust::wacore::poll;
     use whatsapp_rust::wacore::types::call::{CallEndedElsewhere, MissedCall, MissedReason};
     use whatsapp_rust::waproto::protobuf::MessageField;
     use whatsapp_rust::waproto::whatsapp as wa;
-    use whatsapp_rust::{ChatTheme, ChatWallpaper, ScheduledRevealKey};
+    use whatsapp_rust::{ChatTheme, ChatWallpaper, MessageSecret, ScheduledRevealKey};
 
     const PHONE: &str = "1555550100000@s.whatsapp.net";
     const PRIVATE: &str = "77@lid";
@@ -508,13 +563,20 @@ mod tests {
     /// A vote for "Massa" in the poll P1 of the account, locked by the library with a fixed nonce so the file stays.
     fn vote() -> wa::Message {
         let mut choice = wa::message::PollVoteMessage::default();
-        choice.selected_options = vec![poll::compute_option_hash("Massa").to_vec()];
-        let (nonce, key) = ([3; 12], poll::derive_vote_encryption_key(&[5; 32], "P1", "88@lid", PRIVATE).unwrap());
+        choice.selected_options = vec![poll::compute_option_hash("Massa").as_bytes().to_vec()];
+        let secret = MessageSecret::try_from(&[5; 32][..]).unwrap();
+        let (nonce, key) = ([3; 12], poll::derive_vote_encryption_key(&secret, "P1", "88@lid", PRIVATE).unwrap());
         let mut locked = vec![];
-        aes_256_gcm_encrypt(&key, &nonce, format!("P1\0{PRIVATE}").as_bytes(), &choice.encode_to_vec(), &mut locked)
-            .unwrap();
+        aes_256_gcm_encrypt(
+            key.as_bytes(),
+            &nonce,
+            format!("P1\0{PRIVATE}").as_bytes(),
+            &choice.encode_to_vec(),
+            &mut locked,
+        )
+        .unwrap();
         let ciphertext = poll::PollVoteCiphertext { enc_payload: &locked, enc_iv: &nonce };
-        let opened = poll::decrypt_poll_vote_with_secret(ciphertext, &[5; 32], "P1", "88@lid", PRIVATE).unwrap();
+        let opened = poll::decrypt_poll_vote_with_secret(ciphertext, &secret, "P1", "88@lid", PRIVATE).unwrap();
         assert_eq!(opened, choice.selected_options);
 
         let mut key = wa::MessageKey::default();
@@ -581,7 +643,7 @@ mod tests {
             .participant(jid("88@lid"))
             .participant_pn(jid(PHONE))
             .timestamp(at())
-            .is_lid_addressing_mode(true)
+            .addressing_mode(AddressingMode::Lid)
             .action(Box::new(action))
             .build()
     }
@@ -677,14 +739,19 @@ mod tests {
                 PresenceUpdate::builder().from(jid(PHONE)).status(PresenceStatus::Unavailable).last_seen(at()).build(),
             ),
             Event::PinUpdate(
-                PinUpdate::builder().jid(jid(GROUP)).timestamp(at()).action(Box::new(pin)).from_full_sync(true).build(),
+                PinUpdate::builder()
+                    .jid(jid(GROUP))
+                    .timestamp(at())
+                    .action(Box::new(pin))
+                    .sync_origin(AppStateSyncOrigin::FullSync)
+                    .build(),
             ),
             Event::MuteUpdate(
                 MuteUpdate::builder()
                     .jid(jid(PHONE))
                     .timestamp(at())
                     .action(Box::new(mute))
-                    .from_full_sync(true)
+                    .sync_origin(AppStateSyncOrigin::FullSync)
                     .build(),
             ),
             Event::ArchiveUpdate(
@@ -692,7 +759,7 @@ mod tests {
                     .jid(jid(PHONE))
                     .timestamp(at())
                     .action(Box::new(archive))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::MarkChatAsReadUpdate(
@@ -700,7 +767,7 @@ mod tests {
                     .jid(jid(PHONE))
                     .timestamp(at())
                     .action(Box::new(unread))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::StarUpdate(
@@ -710,7 +777,7 @@ mod tests {
                     .from_me(false)
                     .timestamp(at())
                     .action(Box::new(star))
-                    .from_full_sync(true)
+                    .sync_origin(AppStateSyncOrigin::FullSync)
                     .build(),
             ),
             Event::FavoriteStickerUpdate(
@@ -718,7 +785,7 @@ mod tests {
                     .filehash(sticker_hash.clone())
                     .timestamp(at())
                     .action(Box::new(sticker))
-                    .from_full_sync(true)
+                    .sync_origin(AppStateSyncOrigin::FullSync)
                     .build(),
             ),
             Event::RemoveRecentStickerUpdate(
@@ -726,7 +793,7 @@ mod tests {
                     .filehash(sticker_hash)
                     .timestamp(at())
                     .action(Box::default())
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::DeleteMessageForMeUpdate(
@@ -736,7 +803,76 @@ mod tests {
                     .from_me(false)
                     .timestamp(at())
                     .action(Box::default())
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::FavoritesUpdate(
+                FavoritesUpdate::builder()
+                    .timestamp(at())
+                    .action(Box::new({
+                        let mut fav = wa::sync_action_value::FavoritesAction::default();
+                        let mut entry = wa::sync_action_value::favorites_action::Favorite::default();
+                        entry.id = Some(GROUP.into());
+                        fav.favorites.push(entry);
+                        fav
+                    }))
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::ClearChatUpdate(
+                ClearChatUpdate::builder()
+                    .jid(jid(PHONE))
+                    .delete_starred(false)
+                    .delete_media(true)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::DeleteChatUpdate(
+                DeleteChatUpdate::builder()
+                    .jid(jid(PHONE))
+                    .delete_media(true)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::LockChatUpdate(
+                LockChatUpdate::builder()
+                    .jid(jid(PHONE))
+                    .timestamp(at())
+                    .action(Box::new({
+                        let mut lock = wa::sync_action_value::LockChatAction::default();
+                        lock.locked = Some(true);
+                        lock
+                    }))
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::UserStatusMuteUpdate(
+                UserStatusMuteUpdate::builder()
+                    .jid(jid(PHONE))
+                    .muted(true)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::DisableLinkPreviewsUpdate(
+                DisableLinkPreviewsUpdate::builder()
+                    .previews_disabled(true)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::UnarchiveChatsSettingUpdate(
+                UnarchiveChatsSettingUpdate::builder()
+                    .unarchive_chats(false)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             call(CallAction::Offer {
@@ -791,7 +927,7 @@ mod tests {
                     .label_id("4".into())
                     .timestamp(at())
                     .action(Box::new(label))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::LabelAssociationUpdate(
@@ -800,7 +936,7 @@ mod tests {
                     .chat_jid(jid(PHONE))
                     .timestamp(at())
                     .action(Box::new(association.clone()))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::MessageLabelAssociationUpdate(
@@ -810,7 +946,7 @@ mod tests {
                     .message_id("M1".into())
                     .timestamp(at())
                     .action(Box::new(association))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::QuickReplyUpdate(
@@ -818,7 +954,7 @@ mod tests {
                     .id("1".into())
                     .timestamp(at())
                     .action(Box::new(reply))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::Connected(Connected::builder().build()),
@@ -906,7 +1042,7 @@ mod tests {
                 .jid(jid(PHONE))
                 .timestamp(at())
                 .action(Box::new(action))
-                .from_full_sync(true)
+                .sync_origin(AppStateSyncOrigin::FullSync)
                 .build(),
         );
         let names = contact_names(&event);

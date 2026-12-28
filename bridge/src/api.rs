@@ -28,13 +28,14 @@ use whatsapp_rust::types::presence::{ChatActivity, PresenceStatus};
 use whatsapp_rust::wacore::iq::devices::RemoveCompanionDeviceSpec;
 use whatsapp_rust::wacore::iq::groups::{GroupParticipatingIq, ParticipantChangeResponse};
 use whatsapp_rust::wacore::iq::privacy::{PrivacyCategory, PrivacyValue};
+use whatsapp_rust::wacore::types::byte_roles::ProfilePictureBytes;
 use whatsapp_rust::wacore_binary::JidExt as _;
 use whatsapp_rust::waproto::protobuf::Message as _;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
     ClientError, ErrorChainExt, GroupCreateOptions, GroupParticipantOptions, IqError, Jid, MessageId, MessageRef,
-    ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, SendError, SendOptions, SendRequest, SendResult,
-    StanzaId, StatusPrivacySetting, StatusSendOptions, UploadOptions, WAPatchName, schemas,
+    MessageSecret, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, SendError, SendOptions,
+    SendRequest, SendResult, StanzaId, StatusPrivacySetting, StatusSendOptions, UploadOptions, WAPatchName, schemas,
 };
 
 use crate::calls::{self, Plan};
@@ -507,9 +508,9 @@ async fn upload(State(session): Shared, Query(kind): Query<Kind>, body: Bytes) -
     answer(json!({
         "url": sent.url,
         "directPath": sent.direct_path,
-        "mediaKey": STANDARD.encode(sent.media_key),
-        "fileEncSha256": STANDARD.encode(sent.file_enc_sha256),
-        "fileSha256": STANDARD.encode(sent.file_sha256),
+        "mediaKey": STANDARD.encode(sent.media_key.as_bytes()),
+        "fileEncSha256": STANDARD.encode(sent.file_enc_sha256.as_bytes()),
+        "fileSha256": STANDARD.encode(sent.file_sha256.as_bytes()),
         "fileLength": sent.file_length,
     }))
 }
@@ -600,7 +601,8 @@ async fn ask_media(State(session): Shared, Json(request): Json<AskMedia>) -> Ans
     let chat = jid(&request.chat_jid)?;
     let sender = request.sender_jid.as_deref().map(jid).transpose()?;
     let id = MessageId::new(&request.id).map_err(|_| invalid("Provide a message ID."))?;
-    let key: [u8; 32] = request.media_key.try_into().map_err(|_| invalid("Provide the 32 bytes of the media key."))?;
+    let key = whatsapp_rust::MediaKey::try_from(request.media_key.as_slice())
+        .map_err(|_| invalid("Provide the 32 bytes of the media key."))?;
     MessageRef::new(&chat, id.clone(), sender.as_ref(), request.is_from_me).map_err(|x| invalid(&x.to_string()))?;
     connected(&session)?;
     tokio::spawn(async move {
@@ -791,7 +793,12 @@ async fn follow(State(session): Shared, Json(request): Json<One>) -> Answer {
 
 async fn own_photo(State(session): Shared, body: Bytes) -> Answer {
     connected(&session)?;
-    let saved = session.client.profile().set_profile_picture(body.to_vec()).await.map_err(failed)?;
+    let saved = session
+        .client
+        .profile()
+        .set_profile_picture(ProfilePictureBytes::from_vec(body.to_vec()))
+        .await
+        .map_err(failed)?;
     answer(saved.id)
 }
 
@@ -901,17 +908,14 @@ pub(crate) fn creator_or_self(session: &Session, creator: Option<Jid>) -> Result
 async fn vote(State(session): Shared, Json(request): Json<Vote>) -> Answer {
     let chat = jid(&request.chat_jid)?;
     let creator = request.creator_jid.as_deref().map(jid).transpose()?;
-    if request.id.is_empty() || request.secret.len() != 32 {
+    let secret = if request.id.is_empty() {
         return Err(invalid("Provide the poll and its secret."));
-    }
+    } else {
+        MessageSecret::try_from(request.secret.as_slice()).map_err(|_| invalid("Provide the poll and its secret."))?
+    };
     connected(&session)?;
     let creator = creator_or_self(&session, creator)?;
-    session
-        .client
-        .polls()
-        .vote_raw(chat, &request.id, &creator, &request.secret, &request.options)
-        .await
-        .map_err(failed)?;
+    session.client.polls().vote_raw(chat, &request.id, &creator, &secret, &request.options).await.map_err(failed)?;
     done()
 }
 
@@ -1005,7 +1009,12 @@ pub(crate) fn changes(answers: &[ParticipantChangeResponse]) -> Vec<Value> {
 async fn group_photo(State(session): Shared, Query(target): Query<One>, body: Bytes) -> Answer {
     let group = jid(&target.jid)?;
     connected(&session)?;
-    let saved = session.client.groups().set_profile_picture(group, body.to_vec()).await.map_err(failed)?;
+    let saved = session
+        .client
+        .groups()
+        .set_profile_picture(group, ProfilePictureBytes::from_vec(body.to_vec()))
+        .await
+        .map_err(failed)?;
     answer(saved.id)
 }
 

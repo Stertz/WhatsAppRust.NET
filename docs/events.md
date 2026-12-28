@@ -28,6 +28,13 @@
 | `Theme` | Someone changed the look of a chat for everyone in it | `JID`, `By`, `IsFromMe`, `Timestamp`, `Removed`, and `Theme` as `Message.Types.ChatThemeSetting`, null when removed |
 | `Star` | A message was starred or not | `ChatJID`, `MessageID`, `IsFromMe`, `Timestamp`, `Action` |
 | `DeleteForMe` | A message was deleted only for this account | `ChatJID`, `MessageID`, `IsFromMe`, `Timestamp` |
+| `Favorites` | The account's favorite chats list changed | `Chats`, `Timestamp` |
+| `ClearChat` | A chat was cleared on another device | `JID`, `DeleteStarred`, `DeleteMedia`, `Timestamp` |
+| `DeleteChat` | A chat was deleted on another device | `JID`, `DeleteMedia`, `Timestamp` |
+| `LockChat` | A chat was moved into or out of locked chats | `JID`, `Locked`, `Timestamp` |
+| `StatusMute` | Status updates from a contact were muted or unmuted | `JID`, `Muted`, `Timestamp` |
+| `LinkPreviews` | The account's link previews setting changed | `Disabled`, `Timestamp` |
+| `KeepArchived` | The account's keep-chats-archived setting changed | `Keep`, `Timestamp` |
 | `FavoriteSticker`, `ForgetSticker` | A sticker became a favorite or not, or left the recent ones | `FileHash`, `Timestamp`, and `Action` for the first |
 | `Contact`, `PushName`, `BusinessName` | Names changed: read them with `GetContactsAsync` | no fields |
 | `AppStateSyncError` | A collection of settings did not sync | `Name`, `Error` |

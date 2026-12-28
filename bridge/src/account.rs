@@ -1,18 +1,23 @@
 //! The account itself, its contacts and, on WhatsApp Business, its labels, quick replies and the catalogs.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::{Query, State};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use whatsapp_rust::features::{CatalogOptions, PollVoteCiphertext, Price, Product, PushNameOutcome};
+use whatsapp_rust::features::{
+    CatalogOptions, ClearChatOptions, MediaDeletion, PollVoteCiphertext, Price, Product, PushNameOutcome,
+    StarredMessages, TextStatusExpiry, UsernameLookup,
+};
 use whatsapp_rust::voip::CallLinkMedia;
-use whatsapp_rust::{MessageId, PollError};
+use whatsapp_rust::wacore_binary::JidExt as _;
+use whatsapp_rust::{MessageId, MessageSecret, PollError};
 
 use crate::api::{
-    Answer, One, Read, Refusal, Shared, answer, bytes, connected, creator_or_self, done, failed, invalid, jid,
+    Answer, One, Read, Refusal, Shared, answer, bytes, connected, creator_or_self, done, failed, invalid, jid, jids,
 };
 use crate::events;
 use crate::session::Session;
@@ -23,19 +28,31 @@ pub fn routes() -> Router<Arc<Session>> {
         .route("/v1/profile/name", put(rename))
         .route("/v1/profile/about", put(about))
         .route("/v1/profile/photo", delete(remove_photo))
+        .route("/v1/profile/text-status", put(set_text_status).delete(clear_text_status))
         .route("/v1/profile/disappearing", put(disappearing))
         .route("/v1/account/restriction", get(restriction))
         .route("/v1/account/new-chats", get(new_chats))
+        .route("/v1/settings/link-previews", get(link_previews).put(set_link_previews))
+        .route("/v1/settings/keep-archived", put(set_keep_archived))
+        .route("/v1/favorites", put(set_favorites))
+        .route("/v1/chats/clear", post(clear_chat))
+        .route("/v1/chats/delete", post(delete_chat))
+        .route("/v1/chats/lock", put(lock_chat))
+        .route("/v1/status-updates/mute", put(mute_status))
         .route("/v1/contacts", put(save_contact).delete(remove_contact))
+        .route("/v1/users/username", post(find_by_username))
         .route("/v1/users/presence/unsubscribe", post(unfollow))
         .route("/v1/messages/played", post(played))
         .route("/v1/polls/open-vote", post(open_vote))
+        .route("/v1/polls/aggregate-votes", post(aggregate_votes))
         .route("/v1/calls/link", post(call_link))
         .route("/v1/business/profile", get(business))
         .route("/v1/business/catalog", get(catalog))
         .route("/v1/labels", get(labels).put(save_label).delete(delete_label))
         .route("/v1/labels/use", put(use_label))
         .route("/v1/quick-replies", put(save_reply).delete(delete_reply))
+        .route("/v1/newsletters/capabilities", get(newsletter_capabilities))
+        .route("/v1/newsletters/capabilities/all", get(all_newsletter_capabilities))
 }
 
 /// The ids and the name of the account, known without asking WhatsApp.
@@ -179,13 +196,60 @@ struct ClosedVote {
 async fn open_vote(State(session): Shared, Json(asked): Json<ClosedVote>) -> Answer {
     let creator = asked.creator_jid.as_deref().map(jid).transpose()?;
     let (creator, voter) = (creator_or_self(&session, creator)?, jid(&asked.voter_jid)?);
+    let secret = MessageSecret::try_from(asked.secret.as_slice())
+        .map_err(|_| invalid("The vote does not open with this secret."))?;
     let vote = PollVoteCiphertext { enc_payload: &asked.payload, enc_iv: &asked.iv };
     let polls = session.client.polls();
     let chosen = polls
-        .decrypt_vote_raw(vote, &asked.secret, &asked.poll_id, &creator, &voter)
+        .decrypt_vote_raw(vote, &secret, &asked.poll_id, &creator, &voter)
         .await
         .map_err(|_: PollError| invalid("The vote does not open with this secret."))?;
     answer(chosen.iter().map(|x| encoded(x)).collect::<Vec<_>>())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EncryptedVote {
+    voter_jid: String,
+    #[serde(deserialize_with = "bytes")]
+    payload: Vec<u8>,
+    #[serde(deserialize_with = "bytes")]
+    iv: Vec<u8>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AggregateVotes {
+    poll_id: String,
+    creator_jid: Option<String>,
+    #[serde(deserialize_with = "bytes")]
+    secret: Vec<u8>,
+    options: Vec<String>,
+    votes: Vec<EncryptedVote>,
+}
+
+/// Opens and groups every vote of a poll by option, keeping the latest vote per person. Needs no connection.
+async fn aggregate_votes(State(session): Shared, Json(asked): Json<AggregateVotes>) -> Answer {
+    let creator = asked.creator_jid.as_deref().map(jid).transpose()?;
+    let creator = creator_or_self(&session, creator)?;
+    if asked.poll_id.is_empty() || asked.options.is_empty() {
+        return Err(invalid("Provide the poll and its options."));
+    }
+    let secret = MessageSecret::try_from(asked.secret.as_slice())
+        .map_err(|_| invalid("Provide the 32 bytes of the poll secret."))?;
+    let voters: Vec<whatsapp_rust::Jid> = asked.votes.iter().map(|x| jid(&x.voter_jid)).collect::<Result<_, _>>()?;
+    let votes: Vec<_> = voters
+        .iter()
+        .zip(&asked.votes)
+        .map(|(voter, vote)| (voter, PollVoteCiphertext { enc_payload: &vote.payload, enc_iv: &vote.iv }))
+        .collect();
+    let results = session
+        .client
+        .polls()
+        .aggregate_votes(&asked.options, &votes, &secret, &asked.poll_id, &creator)
+        .await
+        .map_err(|_: PollError| invalid("The votes do not open with this secret."))?;
+    answer(results.into_iter().map(|x| json!({ "name": x.name, "voters": x.voters })).collect::<Vec<_>>())
 }
 
 fn encoded(bytes: &[u8]) -> String {
@@ -354,4 +418,196 @@ async fn delete_reply(State(session): Shared, Query(asked): Query<Named>) -> Ans
     connected(&session)?;
     session.client.quick_replies().delete_quick_reply(&asked.id).await.map_err(failed)?;
     done()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TextStatus {
+    text: Option<String>,
+    emoji: Option<String>,
+    expires_in_seconds: Option<u64>,
+}
+
+async fn set_text_status(State(session): Shared, Json(asked): Json<TextStatus>) -> Answer {
+    let text = asked.text.as_deref().map(str::trim).unwrap_or("");
+    let emoji = asked.emoji.as_deref().map(str::trim).filter(|x| !x.is_empty());
+    if text.is_empty() && emoji.is_none() {
+        return Err(invalid("Provide text or an emoji."));
+    }
+    let expiry = match asked.expires_in_seconds {
+        None => TextStatusExpiry::Never,
+        Some(0) => return Err(invalid("Expiry must be at least one second.")),
+        Some(seconds) => TextStatusExpiry::After(Duration::from_secs(seconds)),
+    };
+    connected(&session)?;
+    session.client.profile().set_text_status(text, emoji, expiry).await.map_err(failed)?;
+    done()
+}
+
+async fn clear_text_status(State(session): Shared) -> Answer {
+    connected(&session)?;
+    session.client.profile().clear_text_status().await.map_err(failed)?;
+    done()
+}
+
+async fn link_previews(State(session): Shared) -> Answer {
+    answer(json!({ "disabled": session.client.app_state_settings().link_previews_disabled() }))
+}
+
+#[derive(Deserialize)]
+struct LinkPreviews {
+    disabled: bool,
+}
+
+async fn set_link_previews(State(session): Shared, Json(asked): Json<LinkPreviews>) -> Answer {
+    connected(&session)?;
+    session.client.app_state_settings().set_link_previews_disabled(asked.disabled).await.map_err(failed)?;
+    done()
+}
+
+#[derive(Deserialize)]
+struct KeepArchived {
+    keep: bool,
+}
+
+async fn set_keep_archived(State(session): Shared, Json(asked): Json<KeepArchived>) -> Answer {
+    connected(&session)?;
+    session.client.app_state_settings().set_keep_chats_archived(asked.keep).await.map_err(failed)?;
+    done()
+}
+
+#[derive(Deserialize)]
+struct Favorites {
+    chats: Vec<String>,
+}
+
+async fn set_favorites(State(session): Shared, Json(asked): Json<Favorites>) -> Answer {
+    let chats = jids(&asked.chats)?;
+    if chats.iter().any(|x| x.device != 0 || x.agent != 0 || !(x.is_pn() || x.is_lid() || x.is_group())) {
+        return Err(invalid("Favorites require bare user or group JIDs."));
+    }
+    connected(&session)?;
+    session.client.chat_actions().set_favorites(&chats).await.map_err(failed)?;
+    done()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ClearChat {
+    jid: String,
+    #[serde(default)]
+    delete_starred: bool,
+    #[serde(default)]
+    delete_media: bool,
+}
+
+async fn clear_chat(State(session): Shared, Json(asked): Json<ClearChat>) -> Answer {
+    let chat = jid(&asked.jid)?;
+    let options = ClearChatOptions::default()
+        .with_starred_messages(if asked.delete_starred { StarredMessages::Delete } else { StarredMessages::Keep })
+        .with_media(if asked.delete_media { MediaDeletion::Delete } else { MediaDeletion::Keep });
+    connected(&session)?;
+    session.client.chat_actions().clear_chat_with_options(&chat, options, None).await.map_err(failed)?;
+    done()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeleteChat {
+    jid: String,
+    #[serde(default = "yes")]
+    delete_media: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+async fn delete_chat(State(session): Shared, Json(asked): Json<DeleteChat>) -> Answer {
+    let chat = jid(&asked.jid)?;
+    connected(&session)?;
+    session.client.chat_actions().delete_chat(&chat, asked.delete_media, None).await.map_err(failed)?;
+    done()
+}
+
+#[derive(Deserialize)]
+struct LockChat {
+    jid: String,
+    locked: bool,
+}
+
+async fn lock_chat(State(session): Shared, Json(asked): Json<LockChat>) -> Answer {
+    let chat = jid(&asked.jid)?;
+    connected(&session)?;
+    let actions = session.client.chat_actions();
+    if asked.locked { actions.lock_chat(&chat).await } else { actions.unlock_chat(&chat).await }.map_err(failed)?;
+    done()
+}
+
+#[derive(Deserialize)]
+struct MuteStatus {
+    jid: String,
+    muted: bool,
+}
+
+async fn mute_status(State(session): Shared, Json(asked): Json<MuteStatus>) -> Answer {
+    let person = jid(&asked.jid)?;
+    connected(&session)?;
+    session.client.chat_actions().set_user_status_mute(&person, asked.muted).await.map_err(failed)?;
+    done()
+}
+
+#[derive(Deserialize)]
+struct UsernameQuery {
+    username: String,
+    key: Option<String>,
+}
+
+async fn find_by_username(State(session): Shared, Json(asked): Json<UsernameQuery>) -> Answer {
+    let bare = asked.username.trim().trim_start_matches('@');
+    if bare.is_empty() {
+        return Err(invalid("Provide a username."));
+    }
+    connected(&session)?;
+    let found = session.client.contacts().find_by_username(bare, asked.key.as_deref()).await.map_err(failed)?;
+    match found {
+        UsernameLookup::NotFound => answer(json!({ "status": "notFound" })),
+        UsernameLookup::KeyRequired { username } => answer(json!({
+            "status": "keyRequired",
+            "username": username.as_deref(),
+        })),
+        UsernameLookup::Found(user) => answer(json!({
+            "status": "found",
+            "jid": user.jid.to_string(),
+            "phoneNumber": user.pn_jid.as_ref().map(ToString::to_string),
+            "username": user.username.as_deref(),
+            "isBusiness": user.is_business,
+            "businessName": user.verified_name.and_then(|x| x.name),
+        })),
+        _ => answer(json!({ "status": "notFound" })),
+    }
+}
+
+async fn newsletter_capabilities(State(session): Shared, Query(asked): Query<One>) -> Answer {
+    let newsletter = jid(&asked.jid)?;
+    if !newsletter.is_newsletter() {
+        return Err(invalid("Provide a newsletter."));
+    }
+    connected(&session)?;
+    let mut caps: Vec<String> =
+        session.client.newsletter().get_admin_capabilities(&newsletter).await.map_err(failed)?.into_iter().collect();
+    caps.sort();
+    answer(caps)
+}
+
+async fn all_newsletter_capabilities(State(session): Shared) -> Answer {
+    connected(&session)?;
+    let found = session.client.newsletter().list_admin_capabilities().await.map_err(failed)?;
+    let mut entries = serde_json::Map::new();
+    for (jid, caps) in found {
+        let mut caps: Vec<String> = caps.into_iter().collect();
+        caps.sort();
+        entries.insert(jid.to_string(), json!(caps));
+    }
+    answer(entries)
 }

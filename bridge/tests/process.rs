@@ -93,6 +93,7 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
     let nobody = r#"{"lid":null,"name":null,"phoneNumber":null}"#;
     assert_eq!(bridge.call("GET", "/v1/profile", ""), (200, nobody.into()));
     assert_eq!(bridge.call("GET", "/v1/labels", ""), (200, "[]".into()));
+    assert_eq!(bridge.call("GET", "/v1/settings/link-previews", ""), (200, r#"{"disabled":null}"#.into()));
 
     let chat = "1555550100000@s.whatsapp.net";
     let key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
@@ -201,6 +202,25 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
             format!(r#"{{"recipient":"{chat}","message":"CgJvaQ==","sendAt":4102444800}}"#),
         ),
         ("POST", "/v1/messages/scheduled/cancel", format!(r#"{{"chatJid":"{chat}","id":"M1","keyId":"K1"}}"#)),
+        ("PUT", "/v1/profile/text-status", r#"{"text":"Busy","emoji":null,"expiresInSeconds":3600}"#.into()),
+        ("DELETE", "/v1/profile/text-status", String::new()),
+        ("PUT", "/v1/settings/link-previews", r#"{"disabled":true}"#.into()),
+        ("PUT", "/v1/settings/keep-archived", r#"{"keep":true}"#.into()),
+        ("PUT", "/v1/favorites", format!(r#"{{"chats":["{chat}","444@g.us"]}}"#)),
+        ("POST", "/v1/chats/clear", format!(r#"{{"jid":"{chat}","deleteStarred":false,"deleteMedia":true}}"#)),
+        ("POST", "/v1/chats/delete", format!(r#"{{"jid":"{chat}","deleteMedia":true}}"#)),
+        ("PUT", "/v1/chats/lock", format!(r#"{{"jid":"{chat}","locked":true}}"#)),
+        ("PUT", "/v1/status-updates/mute", format!(r#"{{"jid":"{chat}","muted":true}}"#)),
+        ("POST", "/v1/users/username", r#"{"username":"alice","key":null}"#.into()),
+        ("POST", "/v1/communities/leave", r#"{"jid":"444@g.us"}"#.into()),
+        (
+            "POST",
+            "/v1/communities/subgroups/join",
+            r#"{"communityJid":"444@g.us","subgroupJid":"555@g.us","kind":"regular"}"#.into(),
+        ),
+        ("PUT", "/v1/communities/suggestions", r#"{"jid":"444@g.us","enabled":true}"#.into()),
+        ("GET", "/v1/newsletters/capabilities?jid=123%40newsletter", String::new()),
+        ("GET", "/v1/newsletters/capabilities/all", String::new()),
     ] {
         let (status, answer) = bridge.call(method, path, &body);
         assert_eq!(status, 409, "{method} {path}: {answer}");
@@ -221,9 +241,20 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
             r#"{"pollId":"P1","creatorJid":"77@lid","voterJid":"88@lid","secret":"AQ==","payload":"AQ==","iv":"AQ=="}"#,
         ),
         ("/v1/polls/vote", r#"{"chatJid":"444@g.us","id":"P1","secret":"AQ==","options":[]}"#),
+        (
+            "/v1/polls/aggregate-votes",
+            r#"{"pollId":"P1","creatorJid":"77@lid","secret":"AQ==","options":["Yes"],"votes":[]}"#,
+        ),
+        ("/v1/users/username", r#"{"username":"@"}"#),
+        ("/v1/communities/leave", r#"{"jid":"1@s.whatsapp.net"}"#),
+        ("/v1/communities/subgroups/join", r#"{"communityJid":"444@g.us","subgroupJid":"555@g.us","kind":"other"}"#),
     ] {
         assert_eq!(bridge.call("POST", path, body).0, 400, "{path}");
     }
+    assert_eq!(bridge.call("PUT", "/v1/profile/text-status", r#"{"text":"","emoji":null}"#).0, 400);
+    assert_eq!(bridge.call("PUT", "/v1/profile/text-status", r#"{"text":"Hi","expiresInSeconds":0}"#).0, 400);
+    assert_eq!(bridge.call("PUT", "/v1/favorites", r#"{"chats":["status@broadcast"]}"#).0, 400);
+    assert_eq!(bridge.call("GET", "/v1/newsletters/capabilities?jid=444%40g.us", "").0, 400);
     bridge.stop();
     std::fs::remove_dir_all(directory).unwrap();
 }

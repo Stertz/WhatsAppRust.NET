@@ -49,6 +49,13 @@ public sealed class EventTests
         Assert.All(All(x => x.GetCall()), x => Assert.NotEmpty(x.CallId));
         Assert.Single(All(x => x.GetHistory()));
         Assert.True(Contract.Single(x => x.Type == "Pin").GetProtobuf("Action", SyncActionValue.Types.PinAction.Parser).HasPinned);
+        Assert.Equal("444@g.us", Contract.Single(x => x.Type == "Favorites").Data.GetProperty("Chats")[0].GetString());
+        Assert.True(Contract.Single(x => x.Type == "ClearChat").Data.GetProperty("DeleteMedia").GetBoolean());
+        Assert.True(Contract.Single(x => x.Type == "DeleteChat").Data.GetProperty("DeleteMedia").GetBoolean());
+        Assert.True(Contract.Single(x => x.Type == "LockChat").Data.GetProperty("Locked").GetBoolean());
+        Assert.True(Contract.Single(x => x.Type == "StatusMute").Data.GetProperty("Muted").GetBoolean());
+        Assert.True(Contract.Single(x => x.Type == "LinkPreviews").Data.GetProperty("Disabled").GetBoolean());
+        Assert.True(Contract.Single(x => x.Type == "KeepArchived").Data.GetProperty("Keep").GetBoolean());
     }
 
     [Fact]

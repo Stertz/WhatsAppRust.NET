@@ -76,7 +76,9 @@ impl Shared {
         let id = call.action.call_id();
         match &call.action {
             // A group call is answered on the phone, and one that ended before arriving no longer rings.
-            CallAction::Offer { group_jid: None, .. } if call.group.is_none() && !call.offline && !call.call_ended => {
+            CallAction::Offer { group_jid: None, .. }
+                if call.group.is_none() && !call.offline && !call.offer_state.is_ended() =>
+            {
                 self.offers().insert(id.to_owned(), Box::new(call.clone()));
             }
             CallAction::Accept { .. } | CallAction::Reject { .. } | CallAction::Terminate { .. } => {

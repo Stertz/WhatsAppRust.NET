@@ -80,4 +80,43 @@ public sealed partial class WhatsAppClient
     /// <summary>Changes the picture of a group, a JPEG.</summary>
     public Task SetGroupPictureAsync(string group, byte[] jpeg, CancellationToken cancellationToken = default) =>
         DoAsync(HttpMethod.Put, At("v1/groups/photo", group), Binary(jpeg), cancellationToken);
+
+    /// <summary>Leaves a community.</summary>
+    public Task LeaveCommunityAsync(string community, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(community);
+        return DoAsync(HttpMethod.Post, "v1/communities/leave", Json(new(community), WireJson.Default.JidRequest), cancellationToken);
+    }
+
+    /// <summary>Joins a subgroup of a community.</summary>
+    public Task<JoinedGroup> JoinCommunitySubgroupAsync(string community, string subgroup, SubgroupKind kind = SubgroupKind.Regular, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(community);
+        ArgumentException.ThrowIfNullOrWhiteSpace(subgroup);
+        var kindName = kind switch
+        {
+            SubgroupKind.Regular => "regular",
+            SubgroupKind.Announcement => "announcement",
+            SubgroupKind.General => "general",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+        return ReadAsync(HttpMethod.Post, "v1/communities/subgroups/join",
+            Json(new(community, subgroup, kindName), WireJson.Default.JoinSubgroupRequest), WireJson.Default.JoinedGroup, cancellationToken);
+    }
+
+    /// <summary>Allows or disallows subgroup suggestions from non-admin members of a community.</summary>
+    public Task SetCommunitySubgroupSuggestionsAsync(string community, bool enabled, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(community);
+        return DoAsync(HttpMethod.Put, "v1/communities/suggestions",
+            Json(new(community, enabled), WireJson.Default.SubgroupSuggestionsRequest), cancellationToken);
+    }
+
+    /// <summary>Returns the admin capabilities of this account for a newsletter channel.</summary>
+    public Task<string[]> GetNewsletterAdminCapabilitiesAsync(string newsletter, CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, At("v1/newsletters/capabilities", newsletter), null, WireJson.Default.StringArray, cancellationToken);
+
+    /// <summary>Returns the admin capabilities of this account for every newsletter channel it administers.</summary>
+    public Task<Dictionary<string, string[]>> ListNewsletterAdminCapabilitiesAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/newsletters/capabilities/all", null, WireJson.Default.DictionaryStringStringArray, cancellationToken);
 }

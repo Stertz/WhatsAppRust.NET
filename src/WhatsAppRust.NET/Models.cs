@@ -126,3 +126,24 @@ public sealed record NewChatLimit(string? Status, ulong? Limit, ulong? Used, Dat
 /// <param name="Key">Opens it before its time.</param>
 /// <param name="IsConfirmed">False when WhatsApp did not answer: it may be scheduled or not, and can be cancelled.</param>
 public sealed record ScheduledMessage(MessageReference Reference, string KeyId, byte[] Key, DateTimeOffset SendAt, bool IsConfirmed);
+
+public enum SubgroupKind { Regular, Announcement, General }
+
+public enum UsernameLookupStatus
+{
+    [JsonStringEnumMemberName("notFound")] NotFound,
+    [JsonStringEnumMemberName("keyRequired")] KeyRequired,
+    [JsonStringEnumMemberName("found")] Found
+}
+
+/// <summary>What WhatsApp answered when looking up an account by its Meta username.</summary>
+public sealed record UsernameLookupResult(
+    UsernameLookupStatus Status,
+    string? Jid = null,
+    [property: JsonPropertyName("phoneNumber")] string? PhoneJid = null,
+    string? Username = null,
+    bool IsBusiness = false,
+    string? BusinessName = null);
+
+/// <summary>The voters who chose one option of a poll.</summary>
+public sealed record PollOptionVotes(string Name, string[] Voters);

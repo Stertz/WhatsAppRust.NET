@@ -237,6 +237,17 @@ public sealed class ClientTests
         Assert.Equal(["Não"], await _client.OpenVoteAsync(poll, vote, Ct));
         Assert.Equal((System.Text.Json.JsonValueKind.Null, Private), (_bridge.Json().GetProperty("creatorJid").ValueKind, _bridge.Json().GetProperty("voterJid").GetString()));
         await Assert.ThrowsAsync<ArgumentException>(() => _client.OpenVoteAsync(poll, Received(Team, Private, new()), Ct));
+
+        var quiz = await _client.CreateQuizAsync(Team, "2+2?", ["3", "4"], 1, Ct);
+        var sentQuiz = SentMessage().PollCreationMessageV3;
+        Assert.Equal((Message.Types.PollType.Quiz, "4", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("4"u8))),
+            (sentQuiz.PollType, sentQuiz.CorrectAnswer.OptionName, sentQuiz.CorrectAnswer.OptionHash));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _client.CreateQuizAsync(Team, "2+2?", ["3", "4"], 2, Ct));
+
+        _bridge.On("POST /v1/polls/aggregate-votes", """[{"name":"Sim","voters":[]},{"name":"Não","voters":["77@lid"]}]""");
+        var tallies = await _client.AggregateVotesAsync(poll, [vote], Ct);
+        Assert.Equal([new("Sim", []), new("Não", [Private])], tallies, new PollVotesComparer());
+        await Assert.ThrowsAsync<ArgumentException>(() => _client.AggregateVotesAsync(poll, [Received(Team, Private, new())], Ct));
     }
 
     // In a chat with one person the reference does not repeat who wrote it: the vote was made as if the account had created the poll.
@@ -406,7 +417,19 @@ public sealed class ClientTests
             ("PUT /v1/labels/use", """{"id":"4","chatJid":"77@lid","messageId":"M1","on":true}""", () => _client.SetLabelAsync("4", Private, true, "M1", Ct)),
             ("PUT /v1/quick-replies", """{"id":"1","shortcut":"oi","message":"Hello","keywords":[]}""", () => _client.SaveQuickReplyAsync("1", "oi", "Hello", cancellationToken: Ct)),
             ("DELETE /v1/quick-replies?id=1", "", () => _client.DeleteQuickReplyAsync("1", Ct)),
-            ("POST /v1/calls/reject", """{"callerJid":"77@lid","callId":"C1"}""", () => _client.RejectCallAsync(Private, "C1", Ct))
+            ("POST /v1/calls/reject", """{"callerJid":"77@lid","callId":"C1"}""", () => _client.RejectCallAsync(Private, "C1", Ct)),
+            ("PUT /v1/profile/text-status", """{"text":"Busy","emoji":"\uD83D\uDCBB","expiresInSeconds":3600}""", () => _client.SetTextStatusAsync("Busy", "💻", TimeSpan.FromHours(1), Ct)),
+            ("PUT /v1/profile/text-status", """{"text":"Busy","emoji":null,"expiresInSeconds":null}""", () => _client.SetTextStatusAsync("Busy", cancellationToken: Ct)),
+            ("DELETE /v1/profile/text-status", "", () => _client.ClearTextStatusAsync(Ct)),
+            ("PUT /v1/settings/link-previews", """{"disabled":true}""", () => _client.SetLinkPreviewsDisabledAsync(true, Ct)),
+            ("PUT /v1/settings/keep-archived", """{"keep":true}""", () => _client.SetKeepChatsArchivedAsync(true, Ct)),
+            ("PUT /v1/favorites", """{"chats":["15550100@s.whatsapp.net","444@g.us"]}""", () => _client.SetFavoritesAsync([Ana, Team], Ct)),
+            ("POST /v1/chats/clear", """{"jid":"15550100@s.whatsapp.net","deleteStarred":true,"deleteMedia":true}""", () => _client.ClearChatAsync(Ana, true, true, Ct)),
+            ("POST /v1/chats/delete", """{"jid":"15550100@s.whatsapp.net","deleteMedia":false}""", () => _client.DeleteChatAsync(Ana, false, Ct)),
+            ("PUT /v1/chats/lock", """{"jid":"15550100@s.whatsapp.net","locked":true}""", () => _client.SetChatLockedAsync(Ana, true, Ct)),
+            ("PUT /v1/status-updates/mute", """{"jid":"15550100@s.whatsapp.net","muted":true}""", () => _client.SetStatusMutedAsync(Ana, true, Ct)),
+            ("POST /v1/communities/leave", """{"jid":"444@g.us"}""", () => _client.LeaveCommunityAsync(Team, Ct)),
+            ("PUT /v1/communities/suggestions", """{"jid":"444@g.us","enabled":true}""", () => _client.SetCommunitySubgroupSuggestionsAsync(Team, true, Ct))
         ];
         foreach (var (call, body, run) in operations)
         {
@@ -415,9 +438,29 @@ public sealed class ClientTests
             Assert.Equal((call, body), (_bridge.Asked[^1].Call, System.Text.Encoding.UTF8.GetString(_bridge.Asked[^1].Body)));
         }
 
-        _bridge.On("GET /v1/status-updates/audience", """{"who":"except","people":12,"known":true}""").On("POST /v1/connect", """{"isPaired":true}""");
+        await Assert.ThrowsAsync<ArgumentException>(() => _client.SetTextStatusAsync(" ", cancellationToken: Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _client.SetTextStatusAsync("Hi", expiresAfter: TimeSpan.Zero, cancellationToken: Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _client.JoinCommunitySubgroupAsync(Team, "555@g.us", (SubgroupKind)99, Ct));
+
+        _bridge.On("GET /v1/status-updates/audience", """{"who":"except","people":12,"known":true}""")
+            .On("POST /v1/connect", """{"isPaired":true}""")
+            .On("GET /v1/settings/link-previews", """{"disabled":true}""")
+            .On("POST /v1/users/username", """{"status":"found","jid":"77@lid","phoneNumber":"15550100@s.whatsapp.net","username":"alice","isBusiness":false,"businessName":null}""")
+            .On("POST /v1/communities/subgroups/join", """{"jid":"555@g.us","waitsApproval":false}""")
+            .On("GET /v1/newsletters/capabilities?jid=123%40newsletter", """["EDIT","SEND"]""")
+            .On("GET /v1/newsletters/capabilities/all", """{"123@newsletter":["EDIT"]}""");
         Assert.Equal(new StatusAudience("except", 12, true), await _client.GetStatusAudienceAsync(Ct));
         Assert.True((await _client.ConnectAsync(Ct)).IsPaired);
+        Assert.True(await _client.GetLinkPreviewsDisabledAsync(Ct));
+        Assert.Equal(new UsernameLookupResult(UsernameLookupStatus.Found, Private, Ana, "alice", false, null), await _client.FindByUsernameAsync("alice", "1234", Ct));
+        foreach (var kind in Enum.GetValues<SubgroupKind>())
+        {
+            Assert.Equal(new JoinedGroup("555@g.us", false), await _client.JoinCommunitySubgroupAsync(Team, "555@g.us", kind, Ct));
+            Assert.Equal(kind.ToString().ToLowerInvariant(), _bridge.Json().GetProperty("kind").GetString());
+        }
+
+        Assert.Equal(["EDIT", "SEND"], await _client.GetNewsletterAdminCapabilitiesAsync("123@newsletter", Ct));
+        Assert.Equal(["EDIT"], (await _client.ListNewsletterAdminCapabilitiesAsync(Ct))["123@newsletter"]);
     }
 
     [Fact]
@@ -435,5 +478,13 @@ public sealed class ClientTests
             x.Item1.SequenceEqual(y.Item1) && x.Item2.SequenceEqual(y.Item2) && x.Item3.SequenceEqual(y.Item3);
 
         public int GetHashCode((byte[], byte[], byte[]) value) => 0;
+    }
+
+    private sealed class PollVotesComparer : IEqualityComparer<PollOptionVotes>
+    {
+        public bool Equals(PollOptionVotes? x, PollOptionVotes? y) =>
+            x is not null && y is not null && x.Name == y.Name && x.Voters.SequenceEqual(y.Voters);
+
+        public int GetHashCode(PollOptionVotes value) => 0;
     }
 }

@@ -11,6 +11,7 @@ use serde_json::json;
 use whatsapp_rust::Jid;
 use whatsapp_rust::features::{
     GroupDescription, GroupSubject, JoinGroupResult, MemberAddMode, MembershipApprovalMode, PreviousDescription,
+    SubgroupKind,
 };
 use whatsapp_rust::wacore_binary::JidExt as _;
 
@@ -27,6 +28,9 @@ pub fn routes() -> Router<Arc<Session>> {
         .route("/v1/groups/join", post(join))
         .route("/v1/groups/requests", get(requests).post(answer_requests))
         .route("/v1/groups/photo", axum::routing::delete(remove_photo))
+        .route("/v1/communities/leave", post(leave_community))
+        .route("/v1/communities/subgroups/join", post(join_subgroup))
+        .route("/v1/communities/suggestions", put(set_subgroup_suggestions))
 }
 
 fn group(text: &str) -> Result<Jid, Refusal> {
@@ -169,6 +173,51 @@ async fn remove_photo(State(session): Shared, Query(target): Query<One>) -> Answ
     let jid = group(&target.jid)?;
     connected(&session)?;
     session.client.groups().remove_profile_picture(&jid).await.map_err(failed)?;
+    done()
+}
+
+async fn leave_community(State(session): Shared, Json(asked): Json<One>) -> Answer {
+    let jid = group(&asked.jid)?;
+    connected(&session)?;
+    session.client.community().leave(&jid).await.map_err(failed)?;
+    done()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JoinSubgroup {
+    community_jid: String,
+    subgroup_jid: String,
+    #[serde(default)]
+    kind: String,
+}
+
+async fn join_subgroup(State(session): Shared, Json(asked): Json<JoinSubgroup>) -> Answer {
+    let community = group(&asked.community_jid)?;
+    let subgroup = group(&asked.subgroup_jid)?;
+    let kind = match asked.kind.as_str() {
+        "" | "regular" => SubgroupKind::Regular,
+        "announcement" => SubgroupKind::Announcement,
+        "general" => SubgroupKind::General,
+        _ => return Err(invalid("Provide a subgroup kind: regular, announcement or general.")),
+    };
+    connected(&session)?;
+    let joined =
+        session.client.community().join_subgroup_with_kind(&community, &subgroup, kind).await.map_err(failed)?;
+    let waits = matches!(joined, JoinGroupResult::PendingApproval(_));
+    answer(json!({ "jid": joined.group_jid().to_string(), "waitsApproval": waits }))
+}
+
+#[derive(Deserialize)]
+struct Suggestions {
+    jid: String,
+    enabled: bool,
+}
+
+async fn set_subgroup_suggestions(State(session): Shared, Json(asked): Json<Suggestions>) -> Answer {
+    let jid = group(&asked.jid)?;
+    connected(&session)?;
+    session.client.community().set_allow_subgroup_suggestions(&jid, asked.enabled).await.map_err(failed)?;
     done()
 }
 

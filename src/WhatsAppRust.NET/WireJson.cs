@@ -38,6 +38,20 @@ internal sealed record ContactRequest(string Jid, string FullName, string? First
 internal sealed record LabelRequest(string Id, string Name, int Color);
 internal sealed record UseLabelRequest(string Id, string ChatJid, string? MessageId, bool On);
 internal sealed record QuickReplyRequest(string Id, string Shortcut, string Message, IReadOnlyList<string> Keywords);
+internal sealed record TextStatusRequest(string? Text, string? Emoji, ulong? ExpiresInSeconds);
+internal sealed record LinkPreviewsState(bool? Disabled);
+internal sealed record LinkPreviewsRequest(bool Disabled);
+internal sealed record KeepArchivedRequest(bool Keep);
+internal sealed record FavoritesRequest(IReadOnlyList<string> Chats);
+internal sealed record ClearChatRequest(string Jid, bool DeleteStarred, bool DeleteMedia);
+internal sealed record DeleteChatRequest(string Jid, bool DeleteMedia);
+internal sealed record LockChatRequest(string Jid, bool Locked);
+internal sealed record MuteStatusRequest(string Jid, bool Muted);
+internal sealed record UsernameQueryRequest(string Username, string? Key);
+internal sealed record EncryptedVoteRequest(string VoterJid, byte[] Payload, byte[] Iv);
+internal sealed record AggregateVotesRequest(string PollId, string? CreatorJid, byte[] Secret, IReadOnlyList<string> Options, IReadOnlyList<EncryptedVoteRequest> Votes);
+internal sealed record JoinSubgroupRequest(string CommunityJid, string SubgroupJid, string Kind);
+internal sealed record SubgroupSuggestionsRequest(string Jid, bool Enabled);
 
 // The requests and answers are in camel case and the events in Pascal case, as WhatsApp clients name them.
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
@@ -107,4 +121,21 @@ internal sealed record QuickReplyRequest(string Id, string Shortcut, string Mess
 [JsonSerializable(typeof(QuickReplyRequest))]
 [JsonSerializable(typeof(BusinessProfile))]
 [JsonSerializable(typeof(CatalogPage))]
+[JsonSerializable(typeof(TextStatusRequest))]
+[JsonSerializable(typeof(LinkPreviewsState))]
+[JsonSerializable(typeof(LinkPreviewsRequest))]
+[JsonSerializable(typeof(KeepArchivedRequest))]
+[JsonSerializable(typeof(FavoritesRequest))]
+[JsonSerializable(typeof(ClearChatRequest))]
+[JsonSerializable(typeof(DeleteChatRequest))]
+[JsonSerializable(typeof(LockChatRequest))]
+[JsonSerializable(typeof(MuteStatusRequest))]
+[JsonSerializable(typeof(UsernameQueryRequest))]
+[JsonSerializable(typeof(UsernameLookupResult))]
+[JsonSerializable(typeof(AggregateVotesRequest))]
+[JsonSerializable(typeof(PollOptionVotes[]))]
+[JsonSerializable(typeof(JoinSubgroupRequest))]
+[JsonSerializable(typeof(SubgroupSuggestionsRequest))]
+[JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(Dictionary<string, string[]>))]
 internal sealed partial class WireJson : JsonSerializerContext;
