@@ -115,37 +115,30 @@ jobs:
           path: artifacts/bridge/*
           if-no-files-found: error
 
-  # Single macOS job builds both osx-arm64 and osx-x64 and runs .NET + AOT smoke tests to avoid repeated macOS runner queues.
-  macos:
-    name: macOS build and verify
-    runs-on: macos-26
+  # Run macOS builds on macos-15-intel in parallel (Apple Silicon pools frequently hit 15m queue timeouts)
+  # and run .NET + AOT smoke tests on the same osx-x64 runner to avoid extra macOS queue waves.
+  macos-x64:
+    name: macOS x64 build and verify
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       BRIDGE_VERSION: ${{ inputs.version || '0.0.0-ci' }}
       MACOSX_DEPLOYMENT_TARGET: '12.0'
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: rustup toolchain install && rustup target add x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: bridge -> target
-          shared-key: bridge-macos
-      - name: Build osx-arm64 and osx-x64 bridges
+          shared-key: bridge-osx-x64
+      - name: Build osx-x64 bridge
         working-directory: bridge
         run: |
-          cargo build --release --locked --target aarch64-apple-darwin
           cargo build --release --locked --target x86_64-apple-darwin
-          mkdir -p ../artifacts/bridge-osx-arm64 ../artifacts/bridge-osx-x64 ../artifacts/bridges/osx-arm64
-          cp target/aarch64-apple-darwin/release/whatsapp-bridge ../artifacts/bridge-osx-arm64/
-          cp target/aarch64-apple-darwin/release/whatsapp-bridge ../artifacts/bridges/osx-arm64/
+          mkdir -p ../artifacts/bridge-osx-x64 ../artifacts/bridges/osx-x64
           cp target/x86_64-apple-darwin/release/whatsapp-bridge ../artifacts/bridge-osx-x64/
-          file ../artifacts/bridge-osx-arm64/whatsapp-bridge | grep -q 'arm64'
+          cp target/x86_64-apple-darwin/release/whatsapp-bridge ../artifacts/bridges/osx-x64/
           file ../artifacts/bridge-osx-x64/whatsapp-bridge | grep -q 'x86_64'
-      - uses: actions/upload-artifact@v7
-        with:
-          name: bridge-osx-arm64
-          path: artifacts/bridge-osx-arm64/*
-          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: bridge-osx-x64
@@ -157,22 +150,52 @@ jobs:
           dotnet-version: 10.0.x
           cache: true
           cache-dependency-path: '**/packages.lock.json'
-      - name: Test .NET with the real osx-arm64 bridge
+      - name: Test .NET with the real osx-x64 bridge
         run: |
           dotnet restore WhatsAppRust.NET.slnx --locked-mode
           dotnet build WhatsAppRust.NET.slnx --configuration Release --no-restore
-          export WHATSAPP_BRIDGE="$PWD/artifacts/bridges/osx-arm64/whatsapp-bridge"
+          export WHATSAPP_BRIDGE="$PWD/artifacts/bridges/osx-x64/whatsapp-bridge"
           dotnet test --project tests/WhatsAppRust.NET.Tests --configuration Release --no-build --results-directory artifacts/tests \
             --coverage --coverage-output-format cobertura --coverage-output coverage.xml --coverage-settings tests/coverage.config.xml
           bash scripts/check-coverage.sh artifacts/tests/coverage.xml | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Smoke test package and AOT on osx-arm64
+      - name: Smoke test package and AOT on osx-x64
         run: |
           dotnet pack src/WhatsAppRust.NET --configuration Release --output packages -p:Version="$VERSION"
           export RestoreAdditionalProjectSources="$PWD/packages"
           export SmokeVersion="$VERSION"
           dotnet run --project tests/PackageSmoke --configuration Release
-          dotnet publish tests/PackageSmoke --configuration Release --runtime osx-arm64 --output published
+          dotnet publish tests/PackageSmoke --configuration Release --runtime osx-x64 --output published
           ./published/PackageSmoke
+
+  macos-arm64:
+    name: Bridge osx-arm64
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      BRIDGE_VERSION: ${{ inputs.version || '0.0.0-ci' }}
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+    defaults:
+      run:
+        shell: bash
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bridge -> target
+          shared-key: bridge-osx-arm64
+      - name: Build
+        run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          mkdir -p ../artifacts/bridge
+          cp target/aarch64-apple-darwin/release/whatsapp-bridge ../artifacts/bridge/
+          file ../artifacts/bridge/whatsapp-bridge | grep -q 'arm64'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bridge-osx-arm64
+          path: artifacts/bridge/*
+          if-no-files-found: error
 
   dotnet:
     name: .NET ${{ matrix.platform }}
@@ -212,7 +235,7 @@ jobs:
 
   package:
     name: Package
-    needs: [bridge, macos, bridge-check]
+    needs: [bridge, macos-x64, macos-arm64, bridge-check]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
