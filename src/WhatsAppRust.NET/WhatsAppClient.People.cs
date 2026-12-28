@@ -76,6 +76,40 @@ public sealed partial class WhatsAppClient
     public Task SetAboutAsync(string text, CancellationToken cancellationToken = default) =>
         DoAsync(HttpMethod.Put, "v1/profile/about", Json(new(text), WireJson.Default.TextRequest), cancellationToken);
 
+    /// <summary>Sets the expiring text status (note) of the account, with optional emoji and duration.</summary>
+    public Task SetTextStatusAsync(string? text, string? emoji = null, TimeSpan? expiresAfter = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(emoji))
+        {
+            throw new ArgumentException("Provide text or an emoji.", nameof(text));
+        }
+
+        ulong? seconds = null;
+        if (expiresAfter is { } duration)
+        {
+            if (duration < TimeSpan.FromSeconds(1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(expiresAfter), "Expiry must be at least one second.");
+            }
+
+            seconds = checked((ulong)duration.TotalSeconds);
+        }
+
+        return DoAsync(HttpMethod.Put, "v1/profile/text-status", Json(new(text, emoji, seconds), WireJson.Default.TextStatusRequest), cancellationToken);
+    }
+
+    /// <summary>Removes the expiring text status (note) of the account.</summary>
+    public Task ClearTextStatusAsync(CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Delete, "v1/profile/text-status", null, cancellationToken);
+
+    /// <summary>Looks up a WhatsApp account by its Meta username, with an optional username key (PIN).</summary>
+    public Task<UsernameLookupResult> FindByUsernameAsync(string username, string? key = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(username);
+        return ReadAsync(HttpMethod.Post, "v1/users/username", Json(new(username, key), WireJson.Default.UsernameQueryRequest),
+            WireJson.Default.UsernameLookupResult, cancellationToken);
+    }
+
     public Task RemoveProfilePictureAsync(CancellationToken cancellationToken = default) =>
         DoAsync(HttpMethod.Delete, "v1/profile/photo", null, cancellationToken);
 
@@ -106,6 +140,16 @@ public sealed partial class WhatsAppClient
     /// <summary>Changes one privacy setting, with the names <see cref="GetPrivacyAsync"/> gives.</summary>
     public Task SetPrivacyAsync(string category, string value, CancellationToken cancellationToken = default) =>
         DoAsync(HttpMethod.Put, "v1/privacy", Json(new(category, value), WireJson.Default.PrivacyRequest), cancellationToken);
+
+    /// <summary>Updates the disallowed list (contact exceptions) for a privacy category and returns the new dhash.</summary>
+    public Task<DisallowedListResult> SetPrivacyDisallowedListAsync(string category, string dhash, IReadOnlyList<DisallowedListUserEntry> users, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(category);
+        ArgumentNullException.ThrowIfNull(dhash);
+        ArgumentNullException.ThrowIfNull(users);
+        return ReadAsync(HttpMethod.Put, "v1/privacy/disallowed",
+            Json(new(category, dhash, users), WireJson.Default.DisallowedListRequest), WireJson.Default.DisallowedListResult, cancellationToken);
+    }
 
     public Task<BlockedPerson[]> GetBlockedAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(HttpMethod.Get, "v1/blocked", null, WireJson.Default.BlockedPersonArray, cancellationToken);

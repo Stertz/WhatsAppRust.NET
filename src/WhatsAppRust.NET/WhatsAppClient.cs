@@ -103,6 +103,52 @@ public sealed partial class WhatsAppClient : IDisposable
     public Task LogoutAsync(CancellationToken cancellationToken = default) =>
         DoAsync(HttpMethod.Post, "v1/session/logout", null, cancellationToken);
 
+    /// <summary>Cancels an in-progress phone-number pairing code flow.</summary>
+    public Task CancelPairCodeAsync(CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Post, "v1/pair/cancel", null, cancellationToken);
+
+    /// <summary>Sends passkey pairing confirmation to WhatsApp.</summary>
+    public Task SendPasskeyConfirmationAsync(CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Post, "v1/pair/passkey/confirm", null, cancellationToken);
+
+    /// <summary>Submits a WebAuthn passkey assertion response during passkey pairing.</summary>
+    public Task SendPasskeyResponseAsync(string assertionJson, byte[] credentialId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(assertionJson);
+        ArgumentNullException.ThrowIfNull(credentialId);
+        return DoAsync(HttpMethod.Post, "v1/pair/passkey/respond",
+            Json(new(assertionJson, credentialId), WireJson.Default.PasskeyResponseRequest), cancellationToken);
+    }
+
+    /// <summary>Returns an on-demand memory usage report of the Rust client.</summary>
+    public Task<MemoryReport> GetMemoryReportAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/diagnostics/memory", null, WireJson.Default.MemoryReport, cancellationToken);
+
+    /// <summary>Returns a snapshot of transport, message and reconnect counters.</summary>
+    public Task<ClientStats> GetStatsAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/diagnostics/stats", null, WireJson.Default.ClientStats, cancellationToken);
+
+    /// <summary>Returns the current transport reachability state of the session.</summary>
+    public async Task<ReachabilityState> GetReachabilityAsync(CancellationToken cancellationToken = default) =>
+        (await ReadAsync(HttpMethod.Get, "v1/session/reachability", null, WireJson.Default.ReachabilityResponse, cancellationToken).ConfigureAwait(false)).State;
+
+    /// <summary>Pauses the WhatsApp connection until <see cref="ResumeAsync"/> is called.</summary>
+    public Task PauseAsync(CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Post, "v1/session/pause", null, cancellationToken);
+
+    /// <summary>Resumes a paused WhatsApp connection.</summary>
+    public Task ResumeAsync(CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Post, "v1/session/resume", null, cancellationToken);
+
+    /// <summary>Triggers a reconnect of the WhatsApp session.</summary>
+    public Task ReconnectAsync(bool immediately = false, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Post, "v1/session/reconnect", Json(new(immediately), WireJson.Default.ReconnectRequest), cancellationToken);
+
+    /// <summary>Configures runtime delivery-receipt and history-sync client flags.</summary>
+    public Task SetSessionOptionsAsync(bool? forceActiveDeliveryReceipts = null, bool? skipHistorySync = null, CancellationToken cancellationToken = default) =>
+        DoAsync(HttpMethod.Put, "v1/session/options",
+            Json(new(forceActiveDeliveryReceipts, skipHistorySync), WireJson.Default.SessionOptionsRequest), cancellationToken);
+
     private static JsonContent Json<T>(T value, JsonTypeInfo<T> type) => JsonContent.Create(value, type);
 
     private static ByteArrayContent Binary(byte[] content)

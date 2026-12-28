@@ -253,6 +253,280 @@ pub fn translate(event: &Event) -> Vec<Signal> {
                 "Timestamp": moment(x.timestamp),
             }),
         )],
+        Event::FavoritesUpdate(x) => vec![Signal::new(
+            "Favorites",
+            json!({
+                "Chats": x.action.favorites.iter().filter_map(|f| f.id.clone()).collect::<Vec<_>>(),
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::ClearChatUpdate(x) => vec![Signal::new(
+            "ClearChat",
+            json!({
+                "JID": x.jid.to_string(),
+                "DeleteStarred": x.delete_starred,
+                "DeleteMedia": x.delete_media,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::DeleteChatUpdate(x) => vec![Signal::new(
+            "DeleteChat",
+            json!({
+                "JID": x.jid.to_string(),
+                "DeleteMedia": x.delete_media,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::LockChatUpdate(x) => vec![Signal::new(
+            "LockChat",
+            json!({
+                "JID": x.jid.to_string(),
+                "Locked": x.action.locked.unwrap_or(false),
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::UserStatusMuteUpdate(x) => vec![Signal::new(
+            "StatusMute",
+            json!({
+                "JID": x.jid.to_string(),
+                "Muted": x.muted,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::DisableLinkPreviewsUpdate(x) => vec![Signal::new(
+            "LinkPreviews",
+            json!({
+                "Disabled": x.previews_disabled,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::UnarchiveChatsSettingUpdate(x) => vec![Signal::new(
+            "KeepArchived",
+            json!({
+                "Keep": !x.unarchive_chats,
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::CallLogHistory(x) => vec![Signal::new(
+            "CallLogHistory",
+            json!({
+                "CallCreator": x.call_creator_jid.as_ref().map(ToString::to_string),
+                "FromMe": x.from_me,
+                "Timestamp": x.timestamp.map(moment),
+                "SyncType": x.sync_type,
+                "ChunkOrder": x.chunk_order,
+                "Record": protobuf("WACallLog.CallLogRecord", &x.record.encode_to_vec()),
+            }),
+        )],
+        Event::CallLogSync(x) => vec![Signal::new(
+            "CallLogSync",
+            json!({
+                "CallCreator": x.call_creator_jid.to_string(),
+                "CallID": x.call_id,
+                "FromMe": x.from_me,
+                "Timestamp": moment(x.timestamp),
+                "Record": protobuf("WACallLog.CallLogRecord", &x.record.encode_to_vec()),
+            }),
+        )],
+        Event::ChatAssignmentUpdate(x) => vec![Signal::new(
+            "ChatAssignment",
+            json!({
+                "ChatJID": x.chat_jid.to_string(),
+                "AgentID": x.agent_id,
+            }),
+        )],
+        Event::ClientExpirationChanged(x) => vec![Signal::new(
+            "ClientExpiration",
+            json!({
+                "ExpiresAt": x.expires_at.and_then(seconds),
+                "Version": format!("{}.{}.{}", x.version.0, x.version.1, x.version.2),
+                "Withdrawn": x.withdrawn,
+            }),
+        )],
+        Event::ClientOutdated(_) => vec![Signal::new("ClientOutdated", json!({}))],
+        Event::CompanionCodeRequest(x) => vec![Signal::new(
+            "CompanionCodeRequest",
+            json!({
+                "Platform": x.platform,
+                "Display": x.display,
+                "TimeoutSeconds": x.timeout.as_secs(),
+            }),
+        )],
+        Event::ConnectFailure(x) => vec![Signal::new(
+            "ConnectFailure",
+            json!({
+                "Reason": x.reason,
+                "Message": x.message,
+            }),
+        )],
+        Event::ContactNumberChanged(x) => vec![Signal::new(
+            "ContactNumberChanged",
+            json!({
+                "OldJID": x.old_jid.to_string(),
+                "NewJID": x.new_jid.to_string(),
+                "OldLID": x.old_lid.as_ref().map(ToString::to_string),
+                "NewLID": x.new_lid.as_ref().map(ToString::to_string),
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::ContactSyncRequested(x) => vec![Signal::new(
+            "ContactSyncRequested",
+            json!({
+                "After": x.after.map(moment),
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::ContactUpdated(x) => vec![Signal::new(
+            "ContactUpdated",
+            json!({
+                "JID": x.jid.to_string(),
+                "Timestamp": moment(x.timestamp),
+            }),
+        )],
+        Event::DeviceAgentUpdate(x) => vec![Signal::new(
+            "DeviceAgent",
+            json!({
+                "AgentID": x.agent_id,
+                "Agent": x.agent,
+            }),
+        )],
+        Event::DeviceListUpdate(x) => vec![Signal::new(
+            "DeviceList",
+            json!({
+                "User": x.user.to_string(),
+                "LidUser": x.lid_user.as_ref().map(ToString::to_string),
+                "UpdateType": x.update_type,
+                "Devices": x.devices,
+                "ContactHash": x.contact_hash,
+            }),
+        )],
+        Event::DisappearingModeChanged(x) => vec![Signal::new(
+            "DisappearingMode",
+            json!({
+                "From": x.from.to_string(),
+                "Duration": x.duration,
+                "Timestamp": moment(x.setting_timestamp),
+            }),
+        )],
+        Event::FullHistorySyncOnDemandResponse(x) => vec![Signal::new(
+            "FullHistoryResponse",
+            json!({
+                "RequestID": x.request_id,
+                "StanzaID": x.stanza_id,
+                "ResponseCode": x.response_code.map(|c| format!("{c:?}")),
+            }),
+        )],
+        Event::IdentityChange(x) => vec![Signal::new(
+            "IdentityChange",
+            json!({
+                "User": x.user.to_string(),
+                "LidUser": x.lid_user.as_ref().map(ToString::to_string),
+                "Implicit": x.implicit,
+                "PreviousKey": x.previous_identity_key.as_ref().map(|k| STANDARD.encode(k)),
+                "CurrentKey": x.current_identity_key.as_ref().map(|k| STANDARD.encode(k)),
+            }),
+        )],
+        Event::LabelSublistUpdate(x) => vec![Signal::new(
+            "LabelSublist",
+            json!({
+                "PredefinedID": x.predefined_id,
+                "ChatJID": x.chat_jid.to_string(),
+                "Change": x.change,
+                "Timestamp": x.action_timestamp.map(moment),
+            }),
+        )],
+        Event::NewsletterLiveUpdate(x) => vec![Signal::new(
+            "NewsletterLive",
+            json!({
+                "NewsletterJID": x.newsletter_jid.to_string(),
+                "Messages": x.messages,
+            }),
+        )],
+        Event::NoteEditUpdate(x) => vec![Signal::new(
+            "NoteEdit",
+            json!({
+                "ID": x.id,
+                "Timestamp": moment(x.timestamp),
+                "Action": protobuf("WASyncAction.NoteEditAction", &x.action.encode_to_vec()),
+            }),
+        )],
+        Event::OfflineSyncCompleted(x) => vec![Signal::new("OfflineSyncCompleted", json!({ "Count": x.count }))],
+        Event::OfflineSyncInterrupted(x) => {
+            vec![Signal::new("OfflineSyncInterrupted", json!({ "Total": x.total, "Delivered": x.delivered }))]
+        }
+        Event::OfflineSyncPreview(x) => vec![Signal::new(
+            "OfflineSyncPreview",
+            json!({
+                "Total": x.total,
+                "AppDataChanges": x.app_data_changes,
+                "Messages": x.messages,
+                "Notifications": x.notifications,
+                "Receipts": x.receipts,
+                "Calls": x.calls,
+                "Statuses": x.statuses,
+            }),
+        )],
+        Event::OwnUsernameUpdate(x) => vec![Signal::new(
+            "OwnUsername",
+            json!({
+                "LID": x.lid.to_string(),
+                "Info": x.info,
+            }),
+        )],
+        Event::PairPasskeyConfirmation(x) => vec![Signal::new(
+            "PairPasskeyConfirmation",
+            json!({
+                "Code": x.code,
+                "SkipHandoffUx": x.skip_handoff_ux,
+            }),
+        )],
+        Event::PairPasskeyError(x) => vec![Signal::new(
+            "PairPasskeyError",
+            json!({
+                "Error": x.error,
+                "Continuation": x.continuation,
+            }),
+        )],
+        Event::PairPasskeyRequest(x) => vec![Signal::new(
+            "PairPasskeyRequest",
+            json!({
+                "RequestOptionsJson": x.request_options_json,
+            }),
+        )],
+        Event::PairingCodeRefresh(x) => {
+            vec![Signal::new("PairingCodeRefresh", json!({ "ForceManual": x.force_manual }))]
+        }
+        Event::RetiredPushNameUpdate(_) => vec![Signal::new("RetiredPushName", json!({}))],
+        Event::SelfPushNameUpdated(x) => vec![Signal::new(
+            "SelfPushName",
+            json!({
+                "FromServer": x.from_server,
+                "OldName": x.old_name,
+                "NewName": x.new_name,
+            }),
+        )],
+        Event::StatusPrivacyUpdate(x) => vec![Signal::new(
+            "StatusPrivacy",
+            json!({
+                "Timestamp": moment(x.timestamp),
+                "Action": protobuf("WASyncAction.StatusPrivacyAction", &x.action.encode_to_vec()),
+            }),
+        )],
+        Event::StreamError(x) => vec![Signal::new("StreamError", json!({ "Code": x.code }))],
+        Event::UsernameDelete(x) => vec![Signal::new(
+            "UsernameDelete",
+            json!({
+                "LID": x.lid.to_string(),
+                "DisplayName": x.display_name,
+            }),
+        )],
+        Event::UsernameSet(x) => vec![Signal::new(
+            "UsernameSet",
+            json!({
+                "LID": x.lid.to_string(),
+                "Username": x.username,
+            }),
+        )],
         Event::GroupUpdate(x) => vec![Signal::new(
             "Group",
             with(
@@ -448,12 +722,13 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use whatsapp_rust::types::events::*;
+    use whatsapp_rust::types::message::AddressingMode;
     use whatsapp_rust::wacore::libsignal::crypto::aes_256_gcm_encrypt;
     use whatsapp_rust::wacore::poll;
     use whatsapp_rust::wacore::types::call::{CallEndedElsewhere, MissedCall, MissedReason};
     use whatsapp_rust::waproto::protobuf::MessageField;
     use whatsapp_rust::waproto::whatsapp as wa;
-    use whatsapp_rust::{ChatTheme, ChatWallpaper, ScheduledRevealKey};
+    use whatsapp_rust::{ChatTheme, ChatWallpaper, MessageSecret, ScheduledRevealKey};
 
     const PHONE: &str = "1555550100000@s.whatsapp.net";
     const PRIVATE: &str = "77@lid";
@@ -508,13 +783,20 @@ mod tests {
     /// A vote for "Massa" in the poll P1 of the account, locked by the library with a fixed nonce so the file stays.
     fn vote() -> wa::Message {
         let mut choice = wa::message::PollVoteMessage::default();
-        choice.selected_options = vec![poll::compute_option_hash("Massa").to_vec()];
-        let (nonce, key) = ([3; 12], poll::derive_vote_encryption_key(&[5; 32], "P1", "88@lid", PRIVATE).unwrap());
+        choice.selected_options = vec![poll::compute_option_hash("Massa").as_bytes().to_vec()];
+        let secret = MessageSecret::try_from(&[5; 32][..]).unwrap();
+        let (nonce, key) = ([3; 12], poll::derive_vote_encryption_key(&secret, "P1", "88@lid", PRIVATE).unwrap());
         let mut locked = vec![];
-        aes_256_gcm_encrypt(&key, &nonce, format!("P1\0{PRIVATE}").as_bytes(), &choice.encode_to_vec(), &mut locked)
-            .unwrap();
+        aes_256_gcm_encrypt(
+            key.as_bytes(),
+            &nonce,
+            format!("P1\0{PRIVATE}").as_bytes(),
+            &choice.encode_to_vec(),
+            &mut locked,
+        )
+        .unwrap();
         let ciphertext = poll::PollVoteCiphertext { enc_payload: &locked, enc_iv: &nonce };
-        let opened = poll::decrypt_poll_vote_with_secret(ciphertext, &[5; 32], "P1", "88@lid", PRIVATE).unwrap();
+        let opened = poll::decrypt_poll_vote_with_secret(ciphertext, &secret, "P1", "88@lid", PRIVATE).unwrap();
         assert_eq!(opened, choice.selected_options);
 
         let mut key = wa::MessageKey::default();
@@ -581,7 +863,7 @@ mod tests {
             .participant(jid("88@lid"))
             .participant_pn(jid(PHONE))
             .timestamp(at())
-            .is_lid_addressing_mode(true)
+            .addressing_mode(AddressingMode::Lid)
             .action(Box::new(action))
             .build()
     }
@@ -677,14 +959,19 @@ mod tests {
                 PresenceUpdate::builder().from(jid(PHONE)).status(PresenceStatus::Unavailable).last_seen(at()).build(),
             ),
             Event::PinUpdate(
-                PinUpdate::builder().jid(jid(GROUP)).timestamp(at()).action(Box::new(pin)).from_full_sync(true).build(),
+                PinUpdate::builder()
+                    .jid(jid(GROUP))
+                    .timestamp(at())
+                    .action(Box::new(pin))
+                    .sync_origin(AppStateSyncOrigin::FullSync)
+                    .build(),
             ),
             Event::MuteUpdate(
                 MuteUpdate::builder()
                     .jid(jid(PHONE))
                     .timestamp(at())
                     .action(Box::new(mute))
-                    .from_full_sync(true)
+                    .sync_origin(AppStateSyncOrigin::FullSync)
                     .build(),
             ),
             Event::ArchiveUpdate(
@@ -692,7 +979,7 @@ mod tests {
                     .jid(jid(PHONE))
                     .timestamp(at())
                     .action(Box::new(archive))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::MarkChatAsReadUpdate(
@@ -700,7 +987,7 @@ mod tests {
                     .jid(jid(PHONE))
                     .timestamp(at())
                     .action(Box::new(unread))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::StarUpdate(
@@ -710,7 +997,7 @@ mod tests {
                     .from_me(false)
                     .timestamp(at())
                     .action(Box::new(star))
-                    .from_full_sync(true)
+                    .sync_origin(AppStateSyncOrigin::FullSync)
                     .build(),
             ),
             Event::FavoriteStickerUpdate(
@@ -718,7 +1005,7 @@ mod tests {
                     .filehash(sticker_hash.clone())
                     .timestamp(at())
                     .action(Box::new(sticker))
-                    .from_full_sync(true)
+                    .sync_origin(AppStateSyncOrigin::FullSync)
                     .build(),
             ),
             Event::RemoveRecentStickerUpdate(
@@ -726,7 +1013,7 @@ mod tests {
                     .filehash(sticker_hash)
                     .timestamp(at())
                     .action(Box::default())
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::DeleteMessageForMeUpdate(
@@ -736,7 +1023,76 @@ mod tests {
                     .from_me(false)
                     .timestamp(at())
                     .action(Box::default())
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::FavoritesUpdate(
+                FavoritesUpdate::builder()
+                    .timestamp(at())
+                    .action(Box::new({
+                        let mut fav = wa::sync_action_value::FavoritesAction::default();
+                        let mut entry = wa::sync_action_value::favorites_action::Favorite::default();
+                        entry.id = Some(GROUP.into());
+                        fav.favorites.push(entry);
+                        fav
+                    }))
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::ClearChatUpdate(
+                ClearChatUpdate::builder()
+                    .jid(jid(PHONE))
+                    .delete_starred(false)
+                    .delete_media(true)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::DeleteChatUpdate(
+                DeleteChatUpdate::builder()
+                    .jid(jid(PHONE))
+                    .delete_media(true)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::LockChatUpdate(
+                LockChatUpdate::builder()
+                    .jid(jid(PHONE))
+                    .timestamp(at())
+                    .action(Box::new({
+                        let mut lock = wa::sync_action_value::LockChatAction::default();
+                        lock.locked = Some(true);
+                        lock
+                    }))
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::UserStatusMuteUpdate(
+                UserStatusMuteUpdate::builder()
+                    .jid(jid(PHONE))
+                    .muted(true)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::DisableLinkPreviewsUpdate(
+                DisableLinkPreviewsUpdate::builder()
+                    .previews_disabled(true)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::UnarchiveChatsSettingUpdate(
+                UnarchiveChatsSettingUpdate::builder()
+                    .unarchive_chats(false)
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             call(CallAction::Offer {
@@ -791,7 +1147,7 @@ mod tests {
                     .label_id("4".into())
                     .timestamp(at())
                     .action(Box::new(label))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::LabelAssociationUpdate(
@@ -800,7 +1156,7 @@ mod tests {
                     .chat_jid(jid(PHONE))
                     .timestamp(at())
                     .action(Box::new(association.clone()))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::MessageLabelAssociationUpdate(
@@ -810,7 +1166,7 @@ mod tests {
                     .message_id("M1".into())
                     .timestamp(at())
                     .action(Box::new(association))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::QuickReplyUpdate(
@@ -818,7 +1174,7 @@ mod tests {
                     .id("1".into())
                     .timestamp(at())
                     .action(Box::new(reply))
-                    .from_full_sync(false)
+                    .sync_origin(AppStateSyncOrigin::Incremental)
                     .build(),
             ),
             Event::Connected(Connected::builder().build()),
@@ -850,6 +1206,133 @@ mod tests {
                     .connected(true)
                     .build(),
             ),
+            Event::CallLogHistory(
+                CallLogHistory::builder()
+                    .call_creator_jid(jid(PHONE))
+                    .from_me(true)
+                    .timestamp(at())
+                    .record(Box::default())
+                    .build(),
+            ),
+            Event::CallLogSync(
+                CallLogSync::builder()
+                    .call_creator_jid(jid(PHONE))
+                    .call_id("C9".into())
+                    .from_me(false)
+                    .timestamp(at())
+                    .record(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::ChatAssignmentUpdate(
+                ChatAssignmentUpdate::builder()
+                    .chat_jid(jid(PHONE))
+                    .agent_id("A1".into())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::ClientExpirationChanged(
+                ClientExpirationChanged::builder()
+                    .expires_at(1_766_500_000)
+                    .version((2, 3000, 1))
+                    .withdrawn(false)
+                    .build(),
+            ),
+            Event::ClientOutdated(ClientOutdated::builder().build()),
+            Event::CompanionCodeRequest(
+                CompanionCodeRequest::builder()
+                    .request_id(CompanionCodeRequestId::fresh())
+                    .display("Desktop".into())
+                    .timeout(std::time::Duration::from_secs(60))
+                    .build(),
+            ),
+            Event::ConnectFailure(
+                ConnectFailure::builder().reason(ConnectFailureReason::LoggedOut).message("unlinked".into()).build(),
+            ),
+            Event::ContactNumberChanged(
+                ContactNumberChanged::builder()
+                    .old_jid(jid(PHONE))
+                    .new_jid(jid("1555550100001@s.whatsapp.net"))
+                    .timestamp(at())
+                    .build(),
+            ),
+            Event::ContactSyncRequested(ContactSyncRequested::builder().after(at()).timestamp(at()).build()),
+            Event::ContactUpdated(ContactUpdated::builder().jid(jid(PHONE)).timestamp(at()).build()),
+            Event::DeviceAgentUpdate(
+                DeviceAgentUpdate::builder().agent_id("A1".into()).sync_origin(AppStateSyncOrigin::Incremental).build(),
+            ),
+            Event::DeviceListUpdate(
+                DeviceListUpdate::builder()
+                    .user(jid(PHONE))
+                    .update_type(DeviceListUpdateType::Add)
+                    .devices(vec![])
+                    .build(),
+            ),
+            Event::DisappearingModeChanged(
+                DisappearingModeChanged::builder().from(jid(PHONE)).duration(86_400).setting_timestamp(at()).build(),
+            ),
+            Event::FullHistorySyncOnDemandResponse(
+                FullHistorySyncOnDemandResponse::builder().request_id("R1".into()).stanza_id("S1".into()).build(),
+            ),
+            Event::IdentityChange(IdentityChange::builder().user(jid(PHONE)).implicit(true).build()),
+            Event::LabelSublistUpdate(
+                LabelSublistUpdate::builder()
+                    .predefined_id(1)
+                    .chat_jid(jid(PHONE))
+                    .change(LabelSublistChange::Upsert { sub_list_id: 2 })
+                    .action_timestamp(at())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::NewsletterLiveUpdate(
+                NewsletterLiveUpdate::builder().newsletter_jid(jid("123@newsletter")).messages(vec![]).build(),
+            ),
+            Event::NoteEditUpdate(
+                NoteEditUpdate::builder()
+                    .id("N1".into())
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::OfflineSyncCompleted(OfflineSyncCompleted::builder().count(3).build()),
+            Event::OfflineSyncInterrupted(OfflineSyncInterrupted::builder().total(5).delivered(2).build()),
+            Event::OfflineSyncPreview(
+                OfflineSyncPreview::builder()
+                    .total(5)
+                    .app_data_changes(1)
+                    .messages(2)
+                    .notifications(1)
+                    .receipts(1)
+                    .calls(0)
+                    .statuses(0)
+                    .build(),
+            ),
+            Event::OwnUsernameUpdate(OwnUsernameUpdate::builder().lid(jid(PRIVATE)).build()),
+            Event::PairPasskeyConfirmation(
+                PairPasskeyConfirmation::builder().code("123456".into()).skip_handoff_ux(false).build(),
+            ),
+            Event::PairPasskeyError(PairPasskeyError::builder().error("cancelled".into()).continuation(false).build()),
+            Event::PairPasskeyRequest(PairPasskeyRequest::builder().request_options_json("{}".into()).build()),
+            Event::PairingCodeRefresh(PairingCodeRefresh::builder().force_manual(true).build()),
+            Event::RetiredPushNameUpdate(RetiredPushNameUpdate::builder().build()),
+            Event::SelfPushNameUpdated(
+                SelfPushNameUpdated::builder()
+                    .from_server(true)
+                    .old_name("Ana".into())
+                    .new_name("Ana S.".into())
+                    .build(),
+            ),
+            Event::StatusPrivacyUpdate(
+                StatusPrivacyUpdate::builder()
+                    .timestamp(at())
+                    .action(Box::default())
+                    .sync_origin(AppStateSyncOrigin::Incremental)
+                    .build(),
+            ),
+            Event::StreamError(StreamError::builder().code("515".into()).build()),
+            Event::UsernameDelete(UsernameDelete::builder().lid(jid(PRIVATE)).display_name("Ana".into()).build()),
+            Event::UsernameSet(UsernameSet::builder().lid(jid(PRIVATE)).username("ana".into()).build()),
         ];
         signals.extend(events.iter().flat_map(translate));
         signals
@@ -906,7 +1389,7 @@ mod tests {
                 .jid(jid(PHONE))
                 .timestamp(at())
                 .action(Box::new(action))
-                .from_full_sync(true)
+                .sync_origin(AppStateSyncOrigin::FullSync)
                 .build(),
         );
         let names = contact_names(&event);

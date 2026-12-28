@@ -93,6 +93,24 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
     let nobody = r#"{"lid":null,"name":null,"phoneNumber":null}"#;
     assert_eq!(bridge.call("GET", "/v1/profile", ""), (200, nobody.into()));
     assert_eq!(bridge.call("GET", "/v1/labels", ""), (200, "[]".into()));
+    assert_eq!(bridge.call("GET", "/v1/labels/all", ""), (200, "[]".into()));
+    assert_eq!(bridge.call("GET", "/v1/settings/link-previews", ""), (200, r#"{"disabled":null}"#.into()));
+    assert_eq!(bridge.call("GET", "/v1/business/assignments/readiness", "").0, 200);
+    assert_eq!(bridge.call("GET", "/v1/business/agents", "").0, 200);
+    assert_eq!(bridge.call("GET", "/v1/business/agents?onlyIfComplete=true", "").0, 200);
+    assert_eq!(bridge.call("GET", "/v1/business/assignments/chat?jid=1555550100000%40s.whatsapp.net", "").0, 200);
+    assert_eq!(bridge.call("GET", "/v1/business/assignments/agent?id=agent-1", "").0, 200);
+    assert_eq!(bridge.call("GET", "/v1/bots/hatch", ""), (200, "null".into()));
+    assert_eq!(bridge.call("GET", "/v1/diagnostics/memory", "").0, 200);
+    assert_eq!(bridge.call("GET", "/v1/diagnostics/stats", "").0, 200);
+    assert_eq!(bridge.call("GET", "/v1/session/reachability", "").0, 200);
+    assert_eq!(bridge.call("POST", "/v1/pair/cancel", "").0, 204);
+    assert_eq!(bridge.call("POST", "/v1/session/pause", "").0, 204);
+    assert_eq!(bridge.call("POST", "/v1/session/resume", "").0, 204);
+    assert_eq!(
+        bridge.call("PUT", "/v1/session/options", r#"{"forceActiveDeliveryReceipts":true,"skipHistorySync":false}"#).0,
+        204
+    );
 
     let chat = "1555550100000@s.whatsapp.net";
     let key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
@@ -201,6 +219,198 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
             format!(r#"{{"recipient":"{chat}","message":"CgJvaQ==","sendAt":4102444800}}"#),
         ),
         ("POST", "/v1/messages/scheduled/cancel", format!(r#"{{"chatJid":"{chat}","id":"M1","keyId":"K1"}}"#)),
+        ("PUT", "/v1/profile/text-status", r#"{"text":"Busy","emoji":null,"expiresInSeconds":3600}"#.into()),
+        ("DELETE", "/v1/profile/text-status", String::new()),
+        ("PUT", "/v1/settings/link-previews", r#"{"disabled":true}"#.into()),
+        ("PUT", "/v1/settings/keep-archived", r#"{"keep":true}"#.into()),
+        ("PUT", "/v1/favorites", format!(r#"{{"chats":["{chat}","444@g.us"]}}"#)),
+        ("POST", "/v1/chats/clear", format!(r#"{{"jid":"{chat}","deleteStarred":false,"deleteMedia":true}}"#)),
+        ("POST", "/v1/chats/delete", format!(r#"{{"jid":"{chat}","deleteMedia":true}}"#)),
+        ("PUT", "/v1/chats/lock", format!(r#"{{"jid":"{chat}","locked":true}}"#)),
+        ("PUT", "/v1/status-updates/mute", format!(r#"{{"jid":"{chat}","muted":true}}"#)),
+        ("POST", "/v1/users/username", r#"{"username":"alice","key":null}"#.into()),
+        ("POST", "/v1/communities/leave", r#"{"jid":"444@g.us"}"#.into()),
+        (
+            "POST",
+            "/v1/communities/subgroups/join",
+            r#"{"communityJid":"444@g.us","subgroupJid":"555@g.us","kind":"regular"}"#.into(),
+        ),
+        ("PUT", "/v1/communities/suggestions", r#"{"jid":"444@g.us","enabled":true}"#.into()),
+        ("GET", "/v1/newsletters/capabilities?jid=123%40newsletter", String::new()),
+        ("GET", "/v1/newsletters/capabilities/all", String::new()),
+        ("GET", "/v1/newsletters", String::new()),
+        ("POST", "/v1/newsletters", r#"{"name":"News","description":"Daily"}"#.into()),
+        ("PUT", "/v1/newsletters?jid=123%40newsletter", r#"{"name":"News2"}"#.into()),
+        ("DELETE", "/v1/newsletters?jid=123%40newsletter", String::new()),
+        ("GET", "/v1/newsletters/info?jid=123%40newsletter", String::new()),
+        ("GET", "/v1/newsletters/invite?code=AbC123", String::new()),
+        ("POST", "/v1/newsletters/join", r#"{"jid":"123@newsletter"}"#.into()),
+        ("POST", "/v1/newsletters/leave", r#"{"jid":"123@newsletter"}"#.into()),
+        ("PUT", "/v1/newsletters/photo?jid=123%40newsletter", "bytes".into()),
+        ("DELETE", "/v1/newsletters/photo?jid=123%40newsletter", String::new()),
+        ("GET", "/v1/newsletters/messages?jid=123%40newsletter&count=10", String::new()),
+        ("PUT", "/v1/newsletters/messages", r#"{"jid":"123@newsletter","messageId":"M1","message":"CgJvaQ=="}"#.into()),
+        ("DELETE", "/v1/newsletters/messages?jid=123%40newsletter&messageId=M1", String::new()),
+        ("GET", "/v1/newsletters/followers?jid=123%40newsletter&count=5", String::new()),
+        ("GET", "/v1/newsletters/admin?jid=123%40newsletter", String::new()),
+        ("GET", "/v1/newsletters/addons?jid=123%40newsletter&limit=10", String::new()),
+        ("POST", "/v1/newsletters/owner", format!(r#"{{"newsletterJid":"123@newsletter","userJid":"{chat}"}}"#)),
+        ("POST", "/v1/newsletters/demote", format!(r#"{{"newsletterJid":"123@newsletter","userJid":"{chat}"}}"#)),
+        ("PUT", "/v1/newsletters/mute/admin", r#"{"jid":"123@newsletter","muted":true}"#.into()),
+        ("PUT", "/v1/newsletters/mute/follower", r#"{"jid":"123@newsletter","muted":true}"#.into()),
+        ("POST", "/v1/newsletters/live", r#"{"jid":"123@newsletter"}"#.into()),
+        (
+            "POST",
+            "/v1/newsletters/polls",
+            r#"{"jid":"123@newsletter","question":"Color?","options":["Red","Blue"],"selectableCount":1}"#.into(),
+        ),
+        ("POST", "/v1/newsletters/polls/vote", r#"{"jid":"123@newsletter","serverId":10,"options":["Red"]}"#.into()),
+        ("POST", "/v1/newsletters/reactions", r#"{"jid":"123@newsletter","serverId":10,"reaction":"+"}"#.into()),
+        ("GET", "/v1/communities", String::new()),
+        ("GET", "/v1/communities/metadata", String::new()),
+        ("POST", "/v1/communities", r#"{"name":"Neighbors","description":"Info"}"#.into()),
+        ("DELETE", "/v1/communities?jid=444%40g.us", String::new()),
+        ("GET", "/v1/communities/subgroups?jid=444%40g.us", String::new()),
+        ("GET", "/v1/communities/subgroups/counts?jid=444%40g.us", String::new()),
+        ("GET", "/v1/communities/subgroups/info?communityJid=444%40g.us&subgroupJid=555%40g.us", String::new()),
+        (
+            "POST",
+            "/v1/communities/subgroups",
+            format!(r#"{{"communityJid":"444@g.us","name":"General","participants":["{chat}"],"hidden":false}}"#),
+        ),
+        ("POST", "/v1/communities/subgroups/link", r#"{"communityJid":"444@g.us","subgroups":["555@g.us"]}"#.into()),
+        (
+            "POST",
+            "/v1/communities/subgroups/unlink",
+            r#"{"communityJid":"444@g.us","subgroups":["555@g.us"],"removeOrphanMembers":true}"#.into(),
+        ),
+        ("GET", "/v1/communities/participants?jid=444%40g.us", String::new()),
+        (
+            "POST",
+            "/v1/communities/participants/remove",
+            format!(r#"{{"communityJid":"444@g.us","participants":["{chat}"]}}"#),
+        ),
+        ("GET", "/v1/business/collections?jid=77%40lid&visitorToken=tok", String::new()),
+        ("GET", "/v1/business/order?jid=77%40lid&orderId=O1&token=T1", String::new()),
+        ("PUT", "/v1/business/profile", r#"{"description":"Shop","email":"a@b.test"}"#.into()),
+        ("PUT", "/v1/business/cover-photo", r#"{"id":"C1","token":"T1","timestamp":1700000000}"#.into()),
+        ("DELETE", "/v1/business/cover-photo?id=C1", String::new()),
+        ("PUT", "/v1/business/assignments", format!(r#"{{"jid":"{chat}","agentId":"A1"}}"#)),
+        ("DELETE", "/v1/business/assignments?jid=1555550100000%40s.whatsapp.net", String::new()),
+        ("PUT", "/v1/labels/full", r#"{"id":"4","name":"VIP","color":2}"#.into()),
+        ("POST", "/v1/labels/rebuild", String::new()),
+        ("GET", "/v1/bots", String::new()),
+        ("GET", "/v1/account/username", String::new()),
+        (
+            "POST",
+            "/v1/groups/join-v4",
+            r#"{"groupJid":"444@g.us","code":"AbC123","expiration":4102444800,"adminJid":"77@lid"}"#.into(),
+        ),
+        ("POST", "/v1/groups/requests/cancel?jid=444%40g.us", r#"{"participants":["77@lid"]}"#.into()),
+        ("POST", "/v1/groups/requests/revoke?jid=444%40g.us", r#"{"participants":["77@lid"]}"#.into()),
+        ("POST", "/v1/groups/photos", r#"{"jids":["444@g.us"],"preview":true}"#.into()),
+        ("POST", "/v1/groups/acknowledge", r#"{"jid":"444@g.us"}"#.into()),
+        ("POST", "/v1/groups/metadata/batch", r#"{"jids":["444@g.us"]}"#.into()),
+        ("POST", "/v1/groups/overviews", r#"{"jids":["444@g.us"]}"#.into()),
+        ("GET", "/v1/groups/routing?jid=444%40g.us", String::new()),
+        ("GET", "/v1/groups/reports?jid=444%40g.us", String::new()),
+        ("POST", "/v1/groups/reports", r#"{"jid":"444@g.us","messageIds":["M1"]}"#.into()),
+        ("PUT", "/v1/groups/member-label", r#"{"jid":"444@g.us","label":"Host"}"#.into()),
+        (
+            "POST",
+            "/v1/groups/participants/with-history?jid=444%40g.us",
+            format!(r#"{{"participants":["{chat}"],"optedInReceivers":["{chat}"],"historyMessages":[]}}"#),
+        ),
+        ("POST", "/v1/groups/participants/remove-linked?jid=444%40g.us", format!(r#"{{"participants":["{chat}"]}}"#)),
+        (
+            "POST",
+            "/v1/groups/history/share?jid=444%40g.us",
+            format!(r#"{{"receivers":["{chat}"],"historyMessages":[]}}"#),
+        ),
+        (
+            "POST",
+            "/v1/comments/text",
+            r#"{"chatJid":"444@g.us","id":"M1","isFromMe":false,"participantJid":"77@lid","text":"Nice"}"#.into(),
+        ),
+        (
+            "POST",
+            "/v1/comments/raw",
+            r#"{"chatJid":"444@g.us","id":"M1","isFromMe":false,"participantJid":"77@lid","message":"CgJvaQ=="}"#
+                .into(),
+        ),
+        ("POST", "/v1/events/create", format!(r#"{{"chatJid":"{chat}","name":"Standup"}}"#)),
+        (
+            "POST",
+            "/v1/events/respond",
+            format!(
+                r#"{{"chatJid":"{chat}","eventId":"E1","creatorJid":"77@lid","secret":"{key}","response":"going"}}"#
+            ),
+        ),
+        (
+            "POST",
+            "/v1/receipts/media-retry/many",
+            format!(
+                r#"{{"requests":[{{"chatJid":"{chat}","senderJid":null,"isFromMe":false,"id":"M1","mediaKey":"{key}"}}]}}"#
+            ),
+        ),
+        ("POST", "/v1/pair/passkey/confirm", String::new()),
+        ("POST", "/v1/pair/passkey/respond", r#"{"assertionJson":"{}","credentialId":"AQID"}"#.into()),
+        (
+            "POST",
+            "/v1/messages/edit-encrypted",
+            format!(r#"{{"recipient":"{chat}","originalId":"M1","secret":"{key}","message":"CgJvaQ=="}}"#),
+        ),
+        ("POST", "/v1/messages/keep", format!(r#"{{"chatJid":"{chat}","id":"M1","isFromMe":true,"keep":true}}"#)),
+        (
+            "POST",
+            "/v1/messages/text-with-preview",
+            format!(r#"{{"recipient":"{chat}","text":"See https://example.com"}}"#),
+        ),
+        ("POST", "/v1/link-preview/generate", r#"{"url":"https://example.com"}"#.into()),
+        ("GET", "/v1/stickers/pack?packId=pack1&locale=en", String::new()),
+        ("POST", "/v1/history/full-sync", r#"{"fromTimestamp":1700000000,"durationDays":30}"#.into()),
+        (
+            "POST",
+            "/v1/app-state/remove",
+            format!(
+                r#"{{"type":"regular_low","mutations":[{{"index":["pin_v1","{chat}"],"version":5,"value":"CAE="}}]}}"#
+            ),
+        ),
+        (
+            "PUT",
+            "/v1/privacy/disallowed",
+            format!(r#"{{"category":"last","dhash":"h1","users":[{{"jid":"{chat}","action":"add"}}]}}"#),
+        ),
+        ("POST", "/v1/reports/spam", r#"{"messageId":"M1","messageTimestamp":1700000000}"#.into()),
+        ("POST", "/v1/session/reconnect", r#"{"immediately":false}"#.into()),
+        ("POST", "/v1/calls/group/accept-invite", r#"{"callId":"C1"}"#.into()),
+        ("POST", "/v1/calls/group/preaccept-invite", r#"{"callId":"C1"}"#.into()),
+        (
+            "POST",
+            "/v1/calls/waiting-room/admit",
+            format!(r#"{{"callId":"C1","callCreator":"77@lid","userJid":"{chat}"}}"#),
+        ),
+        (
+            "POST",
+            "/v1/calls/waiting-room/deny",
+            format!(r#"{{"callId":"C1","callCreator":"77@lid","userJid":"{chat}"}}"#),
+        ),
+        ("POST", "/v1/calls/waiting-room/heartbeat", r#"{"callId":"C1","callCreator":"77@lid"}"#.into()),
+        ("PUT", "/v1/calls/approval-required", r#"{"callId":"C1","callCreator":"77@lid","enabled":true}"#.into()),
+        (
+            "POST",
+            "/v1/calls/muted",
+            format!(r#"{{"callId":"C1","peer":"{chat}","callCreator":"77@lid","muted":true}}"#),
+        ),
+        ("POST", "/v1/calls/hand-raised", r#"{"callId":"C1","callCreator":"77@lid","raised":true}"#.into()),
+        (
+            "POST",
+            "/v1/calls/screen-share",
+            r#"{"callId":"C1","callCreator":"77@lid","started":true,"screenShareId":1}"#.into(),
+        ),
+        ("POST", "/v1/calls/terminate", format!(r#"{{"callId":"C1","peer":"{chat}","callCreator":"77@lid"}}"#)),
+        ("GET", "/v1/calls/link/preview?tokenOrUrl=abc123&video=false", String::new()),
+        ("POST", "/v1/calls/link/join", r#"{"tokenOrUrl":"abc123","video":true}"#.into()),
     ] {
         let (status, answer) = bridge.call(method, path, &body);
         assert_eq!(status, 409, "{method} {path}: {answer}");
@@ -221,9 +431,20 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
             r#"{"pollId":"P1","creatorJid":"77@lid","voterJid":"88@lid","secret":"AQ==","payload":"AQ==","iv":"AQ=="}"#,
         ),
         ("/v1/polls/vote", r#"{"chatJid":"444@g.us","id":"P1","secret":"AQ==","options":[]}"#),
+        (
+            "/v1/polls/aggregate-votes",
+            r#"{"pollId":"P1","creatorJid":"77@lid","secret":"AQ==","options":["Yes"],"votes":[]}"#,
+        ),
+        ("/v1/users/username", r#"{"username":"@"}"#),
+        ("/v1/communities/leave", r#"{"jid":"1@s.whatsapp.net"}"#),
+        ("/v1/communities/subgroups/join", r#"{"communityJid":"444@g.us","subgroupJid":"555@g.us","kind":"other"}"#),
     ] {
         assert_eq!(bridge.call("POST", path, body).0, 400, "{path}");
     }
+    assert_eq!(bridge.call("PUT", "/v1/profile/text-status", r#"{"text":"","emoji":null}"#).0, 400);
+    assert_eq!(bridge.call("PUT", "/v1/profile/text-status", r#"{"text":"Hi","expiresInSeconds":0}"#).0, 400);
+    assert_eq!(bridge.call("PUT", "/v1/favorites", r#"{"chats":["status@broadcast"]}"#).0, 400);
+    assert_eq!(bridge.call("GET", "/v1/newsletters/capabilities?jid=444%40g.us", "").0, 400);
     bridge.stop();
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -237,6 +458,12 @@ fn a_call_is_refused_before_its_socket_opens() {
         ("/v1/calls/place?jid=444%40g.us&video=true", TOKEN, "400"),
         ("/v1/calls/answer?id=C1&video=true", TOKEN, "409"),
         ("/v1/calls/answer?id=C1&video=true", "", "401"),
+        ("/v1/calls/call-link?tokenOrUrl=abc123&video=false", TOKEN, "409"),
+        ("/v1/calls/call-link?tokenOrUrl=&video=false", TOKEN, "400"),
+        ("/v1/calls/group?targets=77%40lid,88%40lid&video=false", TOKEN, "409"),
+        ("/v1/calls/group?targets=&video=false", TOKEN, "400"),
+        ("/v1/calls/group-by-id?jid=444%40g.us&video=false", TOKEN, "409"),
+        ("/v1/calls/group-by-id?jid=77%40lid&video=false", TOKEN, "400"),
     ] {
         let mut stream = TcpStream::connect(&bridge.address).unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(20))).unwrap();

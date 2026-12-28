@@ -6,10 +6,16 @@ namespace WhatsAppRust.NET.Tests;
 public sealed class InventoryTests
 {
     private static readonly string[] EventTypes = ["Message", "HistorySync", "ViewOnce", "Receipt", "ChatPresence", "Presence", "Pin", "Mute",
-        "Archive", "MarkChatAsRead", "Star", "FavoriteSticker", "ForgetSticker", "DeleteForMe", "CallOffer", "CallOfferNotice", "CallAccept",
+        "Archive", "MarkChatAsRead", "Star", "FavoriteSticker", "ForgetSticker", "DeleteForMe", "Favorites", "ClearChat", "DeleteChat", "LockChat",
+        "StatusMute", "LinkPreviews", "KeepArchived", "CallOffer", "CallOfferNotice", "CallAccept",
         "CallReject", "CallTerminate", "AppStateSyncError", "Contact", "PushName", "BusinessName", "MediaRetry",
         "Group", "Picture", "About", "Label", "Labeled", "QuickReply", "Connection", "Replaced", "LoggedOut", "TemporaryBan", "Restriction",
-        "ScheduledRevealed", "ScheduledPosted", "Theme"];
+        "ScheduledRevealed", "ScheduledPosted", "Theme",
+        "CallLogHistory", "CallLogSync", "ChatAssignment", "ClientExpiration", "ClientOutdated", "CompanionCodeRequest", "ConnectFailure",
+        "ContactNumberChanged", "ContactSyncRequested", "ContactUpdated", "DeviceAgent", "DeviceList", "DisappearingMode", "FullHistoryResponse",
+        "IdentityChange", "LabelSublist", "NewsletterLive", "NoteEdit", "OfflineSyncCompleted", "OfflineSyncInterrupted", "OfflineSyncPreview",
+        "OwnUsername", "PairPasskeyConfirmation", "PairPasskeyError", "PairPasskeyRequest", "PairingCodeRefresh", "RetiredPushName",
+        "SelfPushName", "StatusPrivacy", "StreamError", "UsernameDelete", "UsernameSet"];
 
     [Fact]
     public void EveryAvailableItemHasItsMethodOrEvent()

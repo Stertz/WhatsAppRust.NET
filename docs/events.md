@@ -28,9 +28,34 @@
 | `Theme` | Someone changed the look of a chat for everyone in it | `JID`, `By`, `IsFromMe`, `Timestamp`, `Removed`, and `Theme` as `Message.Types.ChatThemeSetting`, null when removed |
 | `Star` | A message was starred or not | `ChatJID`, `MessageID`, `IsFromMe`, `Timestamp`, `Action` |
 | `DeleteForMe` | A message was deleted only for this account | `ChatJID`, `MessageID`, `IsFromMe`, `Timestamp` |
+| `Favorites` | The account's favorite chats list changed | `Chats`, `Timestamp` |
+| `ClearChat` | A chat was cleared on another device | `JID`, `DeleteStarred`, `DeleteMedia`, `Timestamp` |
+| `DeleteChat` | A chat was deleted on another device | `JID`, `DeleteMedia`, `Timestamp` |
+| `LockChat` | A chat was moved into or out of locked chats | `JID`, `Locked`, `Timestamp` |
+| `StatusMute` | Status updates from a contact were muted or unmuted | `JID`, `Muted`, `Timestamp` |
+| `LinkPreviews` | The account's link previews setting changed | `Disabled`, `Timestamp` |
+| `KeepArchived` | The account's keep-chats-archived setting changed | `Keep`, `Timestamp` |
 | `FavoriteSticker`, `ForgetSticker` | A sticker became a favorite or not, or left the recent ones | `FileHash`, `Timestamp`, and `Action` for the first |
 | `Contact`, `PushName`, `BusinessName` | Names changed: read them with `GetContactsAsync` | no fields |
 | `AppStateSyncError` | A collection of settings did not sync | `Name`, `Error` |
+| `CallLogHistory`, `CallLogSync` | Call history record from pairing or live app-state sync | `CallCreator`, `FromMe`, `Timestamp`, `Record` as `CallLogRecord` |
+| `ChatAssignment`, `DeviceAgent` | Business chat assignment or agent roster changed | `ChatJID`, `AgentID`, `Agent` |
+| `ClientExpiration`, `ClientOutdated` | Server announced build expiration or rejected an outdated client | `ExpiresAt`, `Version`, `Withdrawn` |
+| `CompanionCodeRequest` | Companion requested primary approval for a pairing code | `Platform`, `Display`, `TimeoutSeconds` |
+| `ConnectFailure`, `StreamError` | Connection failed or server sent a stream error | `Reason`, `Message`, `Code` |
+| `ContactNumberChanged`, `ContactSyncRequested`, `ContactUpdated` | Contact changed phone number, requested re-sync, or updated profile | `OldJID`, `NewJID`, `JID`, `After`, `Timestamp` |
+| `DeviceList`, `IdentityChange` | A contact's devices or Signal identity key changed | `User`, `LidUser`, `UpdateType`, `Devices`, `Implicit` |
+| `DisappearingMode` | A contact changed their default disappearing messages timer | `From`, `Duration`, `Timestamp` |
+| `FullHistoryResponse` | Primary device answered an on-demand full history sync request | `RequestID`, `StanzaID`, `ResponseCode` |
+| `LabelSublist` | Predefined label sublist membership changed | `PredefinedID`, `ChatJID`, `Change`, `Timestamp` |
+| `NewsletterLive` | Live reactions/votes update for a newsletter channel | `NewsletterJID`, `Messages` |
+| `NoteEdit` | Private chat note changed | `ID`, `Timestamp`, `Action` as `SyncActionValue.Types.NoteEditAction` |
+| `OfflineSyncPreview`, `OfflineSyncCompleted`, `OfflineSyncInterrupted` | Offline backlog drain started, completed, or interrupted | `Total`, `Count`, `Delivered` |
+| `OwnUsername`, `UsernameSet`, `UsernameDelete` | Own or contact Meta username changed or removed | `LID`, `Username`, `DisplayName`, `Info` |
+| `PairPasskeyRequest`, `PairPasskeyConfirmation`, `PairPasskeyError` | Passkey pairing request, confirmation code, or error | `RequestOptionsJson`, `Code`, `SkipHandoffUx`, `Error` |
+| `PairingCodeRefresh` | Phone-number pairing code should be regenerated | `ForceManual` |
+| `RetiredPushName`, `SelfPushName` | Own push name changed or retired | `FromServer`, `OldName`, `NewName` |
+| `StatusPrivacy` | Account's status update audience changed | `Timestamp`, `Action` as `SyncActionValue.Types.StatusPrivacyAction` |
 
 An event stays in the bridge until the handler finishes with it. If the handler throws, or takes more than two minutes, the event is offered again after 2 and after 10 seconds. A message is only confirmed to WhatsApp when it is handled, so WhatsApp sends again what was missed. `Presence` and `ChatPresence` are of the moment and are not kept while nobody listens.
 

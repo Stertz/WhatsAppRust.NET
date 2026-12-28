@@ -15,8 +15,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 use whatsapp_rust::voip::{
-    CallEvent, CallHandle, KeyframeUrgency, TimedVideoFrame, VIDEO_UPGRADE_TIMEOUT, VideoFrame, VideoSource,
-    VideoState, VideoUpgradeToken,
+    CallEvent, CallHandle, CallLinkMedia, KeyframeUrgency, TimedVideoFrame, VIDEO_UPGRADE_TIMEOUT, VideoFrame,
+    VideoSource, VideoState, VideoUpgradeToken,
 };
 use whatsapp_rust::wacore::time;
 use whatsapp_rust::wacore::types::call::{CallAction, IncomingCall};
@@ -45,6 +45,9 @@ const PICTURES_WAITING: usize = 15;
 pub enum Plan {
     Call { to: Jid, video: bool },
     Answer { offer: Box<IncomingCall>, video: bool },
+    CallLink { token_or_url: String, media: CallLinkMedia, video: bool },
+    GroupCall { targets: Vec<Jid>, group_jid: Option<Jid>, video: bool },
+    GroupBoundCall { group_jid: Jid, video: bool },
 }
 
 /// What WhatsApp says about a call outside of its media.
@@ -177,6 +180,22 @@ async fn start(session: &Session, plan: &Plan, ends: &Ends) -> Result<CallHandle
         }
         Plan::Answer { offer, video } => {
             let call = voip.accept(offer).audio(microphone, speaker);
+            if *video { call.video(ends.camera(), ends.screen.0.clone()).start().await } else { call.start().await }
+        }
+        Plan::CallLink { token_or_url, media, video } => {
+            let call = voip.call_link(token_or_url, *media).audio(microphone, speaker);
+            if *video { call.video(ends.camera(), ends.screen.0.clone()).start().await } else { call.start().await }
+        }
+        Plan::GroupCall { targets, group_jid, video } => {
+            let mut call = voip.group_call(targets);
+            if let Some(group) = group_jid {
+                call = call.group(group.clone());
+            }
+            let call = call.audio(microphone, speaker);
+            if *video { call.video(ends.camera(), ends.screen.0.clone()).start().await } else { call.start().await }
+        }
+        Plan::GroupBoundCall { group_jid, video } => {
+            let call = voip.group_call_by_id(group_jid).audio(microphone, speaker);
             if *video { call.video(ends.camera(), ends.screen.0.clone()).start().await } else { call.start().await }
         }
     }
@@ -467,10 +486,19 @@ async fn talk(
     let _ = known.set(handle.clone());
     let id = handle.call_id().to_owned();
     let (mine, video, peer) = match &plan {
-        Plan::Call { to, video } => (true, *video, to.clone()),
-        Plan::Answer { offer, video } => (false, *video, offer.from.clone()),
+        Plan::Call { to, video } => (true, *video, Some(to.clone())),
+        Plan::Answer { offer, video } => (false, *video, Some(offer.from.clone())),
+        Plan::CallLink { video, .. } => (true, *video, None),
+        Plan::GroupCall { targets, group_jid, video } => {
+            (true, *video, group_jid.clone().or_else(|| targets.first().cloned()))
+        }
+        Plan::GroupBoundCall { group_jid, video } => (true, *video, Some(group_jid.clone())),
     };
-    let note = |kind: &'static str| session.feed.push(noted(kind, &id, &peer, video));
+    let note = |kind: &'static str| {
+        if let Some(peer) = &peer {
+            session.feed.push(noted(kind, &id, peer, video));
+        }
+    };
     if mine {
         note("CallOffer");
     }

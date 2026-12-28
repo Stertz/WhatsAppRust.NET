@@ -36,7 +36,8 @@ public sealed class EventTests
             object?[] read = [received.GetMessage(), received.GetHistory(), received.GetReceipt(), received.GetPresence(),
                 received.GetChatPresence(), received.GetCall(), received.GetMediaRetry(), received.GetGroupChange(),
                 received.GetRestriction(), received.GetScheduledKey()];
-            var known = received.Type is "Message" or "HistorySync" or "Receipt" or "Presence" or "ChatPresence" or "MediaRetry" or "Group" or "Restriction" or "ScheduledRevealed" || received.Type.StartsWith("Call", StringComparison.Ordinal);
+            var known = received.Type is "Message" or "HistorySync" or "Receipt" or "Presence" or "ChatPresence" or "MediaRetry"
+                or "Group" or "Restriction" or "ScheduledRevealed" or "CallOffer" or "CallOfferNotice" or "CallAccept" or "CallReject" or "CallTerminate";
             Assert.Equal(known ? 1 : 0, read.Count(x => x is not null));
         }
 
@@ -49,6 +50,13 @@ public sealed class EventTests
         Assert.All(All(x => x.GetCall()), x => Assert.NotEmpty(x.CallId));
         Assert.Single(All(x => x.GetHistory()));
         Assert.True(Contract.Single(x => x.Type == "Pin").GetProtobuf("Action", SyncActionValue.Types.PinAction.Parser).HasPinned);
+        Assert.Equal("444@g.us", Contract.Single(x => x.Type == "Favorites").Data.GetProperty("Chats")[0].GetString());
+        Assert.True(Contract.Single(x => x.Type == "ClearChat").Data.GetProperty("DeleteMedia").GetBoolean());
+        Assert.True(Contract.Single(x => x.Type == "DeleteChat").Data.GetProperty("DeleteMedia").GetBoolean());
+        Assert.True(Contract.Single(x => x.Type == "LockChat").Data.GetProperty("Locked").GetBoolean());
+        Assert.True(Contract.Single(x => x.Type == "StatusMute").Data.GetProperty("Muted").GetBoolean());
+        Assert.True(Contract.Single(x => x.Type == "LinkPreviews").Data.GetProperty("Disabled").GetBoolean());
+        Assert.True(Contract.Single(x => x.Type == "KeepArchived").Data.GetProperty("Keep").GetBoolean());
     }
 
     [Fact]

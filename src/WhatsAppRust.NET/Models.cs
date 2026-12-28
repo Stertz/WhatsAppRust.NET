@@ -82,6 +82,24 @@ public sealed record GroupSettings
     /// <summary>Messages disappear after this long; zero stops it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public uint? DisappearingSeconds { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AllowAdminReports { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? GroupHistory { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LimitSharing { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GroupMemberLinkMode? MemberLinkMode { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GroupMemberShareHistoryMode? MemberShareHistoryMode { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? NoFrequentlyForwarded { get; init; }
 }
 
 public sealed record JoinedGroup(string Jid, bool WaitsApproval);
@@ -126,3 +144,341 @@ public sealed record NewChatLimit(string? Status, ulong? Limit, ulong? Used, Dat
 /// <param name="Key">Opens it before its time.</param>
 /// <param name="IsConfirmed">False when WhatsApp did not answer: it may be scheduled or not, and can be cancelled.</param>
 public sealed record ScheduledMessage(MessageReference Reference, string KeyId, byte[] Key, DateTimeOffset SendAt, bool IsConfirmed);
+
+public enum SubgroupKind { Regular, Announcement, General }
+
+public enum UsernameLookupStatus
+{
+    [JsonStringEnumMemberName("notFound")] NotFound,
+    [JsonStringEnumMemberName("keyRequired")] KeyRequired,
+    [JsonStringEnumMemberName("found")] Found
+}
+
+/// <summary>What WhatsApp answered when looking up an account by its Meta username.</summary>
+public sealed record UsernameLookupResult(
+    UsernameLookupStatus Status,
+    string? Jid = null,
+    [property: JsonPropertyName("phoneNumber")] string? PhoneJid = null,
+    string? Username = null,
+    bool IsBusiness = false,
+    string? BusinessName = null);
+
+/// <summary>The voters who chose one option of a poll.</summary>
+public sealed record PollOptionVotes(string Name, string[] Voters);
+
+public enum ReceiptVisibility
+{
+    [JsonStringEnumMemberName("account")] Account,
+    [JsonStringEnumMemberName("visible")] Visible,
+    [JsonStringEnumMemberName("selfOnly")] SelfOnly
+}
+
+public enum GroupMemberLinkMode
+{
+    [JsonStringEnumMemberName("admin")] Admin,
+    [JsonStringEnumMemberName("all")] All
+}
+
+public enum GroupMemberShareHistoryMode
+{
+    [JsonStringEnumMemberName("admin")] Admin,
+    [JsonStringEnumMemberName("all")] All
+}
+
+public sealed record GroupProfilePicture(string Jid, string? Url, string? DirectPath, string? PhotoId, int? Status);
+
+public enum GroupLookupStatus
+{
+    [JsonStringEnumMemberName("found")] Found,
+    [JsonStringEnumMemberName("truncated")] Truncated,
+    [JsonStringEnumMemberName("forbidden")] Forbidden,
+    [JsonStringEnumMemberName("notFound")] NotFound,
+    [JsonStringEnumMemberName("unknown")] Unknown
+}
+
+public sealed record GroupMetadataLookup(GroupLookupStatus Status, string? Jid, Group? Group = null, uint? ParticipantCount = null);
+
+public sealed record GroupOverview(string Jid, string? Name, uint? ParticipantCount, bool IsCommunity, string? ParentJid, bool IsAnnouncement, bool IsGeneral);
+
+public sealed record GroupOverviewLookup(GroupLookupStatus Status, string? Jid, GroupOverview? Overview = null, uint? ParticipantCount = null);
+
+public sealed record GroupRoutingInfo(string[] Participants, string AddressingMode, bool? IsCommunityAnnounce, bool? IsLimitCompanionSharingEnabled);
+
+public sealed record GroupMessageReporter(string Jid, ulong Timestamp, [property: JsonPropertyName("phoneNumber")] string? PhoneJid, string? Username);
+
+public sealed record ReportedGroupMessage(string MessageId, GroupMessageReporter[] Reporters);
+
+public sealed record ReportedGroupMessages(string? AddressingMode, ReportedGroupMessage[] Reports);
+
+public sealed record GroupHistoryShareOutcome(
+    string Status,
+    string? Reason = null,
+    string? Error = null,
+    string? Code = null,
+    string? BundleMessageId = null,
+    string? NoticeMessageId = null,
+    int? MessageCount = null,
+    int? EncryptedDevices = null,
+    int? AddressedDevices = null);
+
+public sealed record GroupHistoryAddResult(ParticipantChange[] Participants, GroupHistoryShareOutcome HistoryShare);
+
+public sealed record NewsletterMetadata(
+    string Jid,
+    string? Name,
+    string? Description,
+    ulong? SubscriberCount,
+    string Verification,
+    string State,
+    string? PictureUrl,
+    string? PreviewUrl,
+    string? InviteCode,
+    string? Role,
+    long? CreationTime,
+    bool? Muted,
+    bool? FollowerActivityMuted);
+
+public sealed record NewsletterAdminProfile(string? Id, string? Name, string? PictureId, string? PictureDirectPath);
+
+public sealed record NewsletterReaction(string Code, ulong Count);
+
+public sealed record NewsletterPollVote(byte[] OptionHash, ulong Count);
+
+public sealed record NewsletterMessage(
+    string? MessageId,
+    ulong ServerId,
+    long Timestamp,
+    string MessageType,
+    bool IsSender,
+    System.Text.Json.JsonElement? Message,
+    NewsletterReaction[] Reactions,
+    NewsletterPollVote[] Votes,
+    ulong? ForwardsCount,
+    ulong? ViewsCount,
+    ulong? ResponsesCount,
+    long? OriginalTimestamp,
+    long? LastEditTimestampMs,
+    NewsletterAdminProfile? AdminProfile);
+
+public sealed record NewsletterFollower(
+    string Jid,
+    [property: JsonPropertyName("phoneNumber")] string? PhoneJid,
+    string? DisplayName,
+    string? Username,
+    string? Role,
+    long? FollowTime,
+    NewsletterAdminProfile? AdminProfile);
+
+public sealed record NewsletterAdminInfo(ulong? AdminCount, NewsletterAdminProfile? AdminProfile, bool? AdminProfilesEnabled);
+
+public sealed record NewsletterMyReaction(string Code, long? Timestamp);
+
+public sealed record NewsletterMyPollVote(byte[][] OptionHashes, long? Timestamp);
+
+public sealed record NewsletterMyAddOn(ulong ServerId, NewsletterMyReaction? Reaction, NewsletterMyPollVote? PollVote);
+
+public sealed record NewsletterLiveSubscription(ulong DurationSeconds);
+
+public sealed record CommunityOverview(string Jid, string? Name, uint? ParticipantCount);
+
+public sealed record CommunitySubgroup(string Jid, string? Name, uint? ParticipantCount, long? Creation, string? Owner, string Kind, string Visibility);
+
+public sealed record SubgroupFailure(string Jid, int Error);
+
+public sealed record SubgroupLinkResult(string[] Succeeded, SubgroupFailure[] Failed);
+
+public sealed record BusinessCollection(string Id, string Name, Product[] Products);
+
+public sealed record BusinessCollectionsPage(BusinessCollection[] Collections, string? After);
+
+public sealed record OrderProduct(string Id, string? Name, Price? Price, ulong? Quantity, string[] Images);
+
+public sealed record OrderPriceDetails(string? Currency, Price? Subtotal, Price? Total);
+
+public sealed record BusinessOrder(OrderProduct[] Products, OrderPriceDetails? PriceDetails, long? CreationTimestamp);
+
+public sealed record BusinessProfileUpdate
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Address { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Latitude { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Longitude { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Description { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Email { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Websites { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Categories { get; init; }
+}
+
+public sealed record ChatAssignmentsReadiness(bool Complete);
+
+public sealed record BusinessAgent(string Id, string? Name, bool IsDeleted);
+
+public sealed record AgentsSnapshot(bool Complete, BusinessAgent[] Agents);
+
+public sealed record AssignedAgentSnapshot(bool Complete, BusinessAgent? Agent);
+
+public sealed record AssignedChatsSnapshot(bool Complete, string[] Chats);
+
+public sealed record FullChatLabel(
+    string Id,
+    string Name,
+    int? Color,
+    int? PredefinedId,
+    int? OrderIndex,
+    bool? IsActive,
+    int? ListType,
+    bool? IsImmutable,
+    string[] Chats);
+
+public sealed record FullChatLabelInput(
+    string Id,
+    string Name,
+    int? Color = null,
+    int? PredefinedId = null,
+    int? OrderIndex = null,
+    bool? IsActive = null,
+    int? ListType = null,
+    bool? IsImmutable = null);
+
+public sealed record LabelsRebuildResult(bool Complete, int Labels);
+
+public sealed record BotEntry(string Jid, string? PersonaId);
+
+public sealed record BotSection(string Name, BotEntry[] Bots);
+
+public sealed record BotList(string? Bhash, BotSection[] Sections);
+
+public sealed record HatchBotProfile(string? Name, string? ProfileThumb);
+
+public sealed record OwnUsername(string? Username, string? State, string? Key);
+
+public sealed record MessageIdResult(string Id);
+
+public sealed record CreatedEvent(string Id, string Creator, byte[] Secret);
+
+public enum EventResponse
+{
+    [JsonStringEnumMemberName("going")] Going,
+    [JsonStringEnumMemberName("notGoing")] NotGoing,
+    [JsonStringEnumMemberName("maybe")] Maybe
+}
+
+public sealed record MediaRetryItem(MessageReference Message, byte[] MediaKey);
+
+public sealed record MediaRetryOutcome(string ChatJid, string Id, string? DirectPath, string? Error);
+
+public sealed record LinkPreviewOptions(ulong? TimeoutSeconds = null, bool? IncludeHqThumbnail = null, bool? MinimalFallback = null);
+
+public sealed record LinkPreviewHqThumbnail(string? DirectPath, byte[]? MediaKey, byte[]? FileSha256, byte[]? FileEncSha256, uint? Width, uint? Height);
+
+public sealed record LinkPreview(string Url, string? Title, string? Description, string? MatchedText, byte[]? JpegThumbnail, LinkPreviewHqThumbnail? HqThumbnail);
+
+public sealed record StickerPackItem(
+    string? DirectPath,
+    string? Url,
+    byte[]? MediaKey,
+    byte[]? FileSha256,
+    byte[]? FileEncSha256,
+    ulong? FileSize,
+    string? Mimetype,
+    uint? Width,
+    uint? Height,
+    string[] Emojis,
+    string? AccessibilityText);
+
+public sealed record StickerPack(
+    string? Id,
+    string? Name,
+    string? Publisher,
+    string? Description,
+    string? FileSize,
+    string? ImageDataHash,
+    bool Animated,
+    bool Lottie,
+    string? TrayImageId,
+    StickerPackItem[] Stickers);
+
+public sealed record FullHistorySyncResult(string RequestId);
+
+public enum DisallowedListAction
+{
+    [JsonStringEnumMemberName("add")] Add,
+    [JsonStringEnumMemberName("remove")] Remove
+}
+
+public sealed record DisallowedListUserEntry(string Jid, DisallowedListAction Action, [property: JsonPropertyName("phoneNumber")] string? PhoneJid = null);
+
+public sealed record DisallowedListResult(string? Dhash);
+
+public enum SpamFlow
+{
+    [JsonStringEnumMemberName("MessageMenu")] MessageMenu,
+    [JsonStringEnumMemberName("GroupSpamBannerReport")] GroupSpamBannerReport,
+    [JsonStringEnumMemberName("GroupInfoReport")] GroupInfoReport,
+    [JsonStringEnumMemberName("ContactInfo")] ContactInfo,
+    [JsonStringEnumMemberName("StatusReport")] StatusReport
+}
+
+public sealed record SpamReportRequest(
+    string MessageId,
+    ulong MessageTimestamp,
+    string? FromJid = null,
+    string? ParticipantJid = null,
+    string? GroupJid = null,
+    string? GroupSubject = null,
+    SpamFlow SpamFlow = SpamFlow.MessageMenu,
+    byte[]? RawMessage = null,
+    string? MediaType = null,
+    string? LocalMessageType = null);
+
+public sealed record SpamReportResult(string? ReportId);
+
+public sealed record MemoryReport(ulong TotalEstimatedBytes, Dictionary<string, ulong> UnboundedCounts, string Summary);
+
+public sealed record ClientStats(
+    ulong BytesSent,
+    ulong BytesReceived,
+    ulong FramesSent,
+    ulong FramesReceived,
+    ulong MessagesSent,
+    ulong MessagesReceived,
+    ulong EventsDropped,
+    ulong DevicesUnkeyedTotal,
+    ulong Reconnects,
+    uint ReconnectErrors,
+    ulong ResendsThrottled,
+    ulong MessagesSuppressedDuplicate,
+    ulong LastDataReceivedMs);
+
+public enum ReachabilityState
+{
+    [JsonStringEnumMemberName("reachable")] Reachable,
+    [JsonStringEnumMemberName("reconnecting")] Reconnecting,
+    [JsonStringEnumMemberName("paused")] Paused,
+    [JsonStringEnumMemberName("unsupervised")] Unsupervised,
+    [JsonStringEnumMemberName("finished")] Finished,
+    [JsonStringEnumMemberName("unknown")] Unknown
+}
+
+public sealed record CallLinkPreview(
+    string Token,
+    bool Video,
+    string Creator,
+    [property: JsonPropertyName("creatorPhoneNumber")] string? CreatorPhoneJid,
+    bool WaitingRoomEnabled,
+    bool IsAdmin);
+
+public sealed record CallLinkJoin(
+    string Token,
+    bool Video,
+    string CallId,
+    string CallCreator,
+    bool WaitingRoomEnabled,
+    bool InWaitingRoom,
+    bool IsAdmin);
