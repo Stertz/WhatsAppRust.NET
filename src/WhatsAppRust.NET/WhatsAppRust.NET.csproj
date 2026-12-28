@@ -3,8 +3,8 @@
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <PackageId>WhatsAppRust.NET</PackageId>
     <Authors>Lucas Fernando Padilha Stertz</Authors>
-    <Description>WhatsApp for .NET: link a number, send and receive messages, files, groups and calls. Runs the Rust library whatsapp-rust in a small local process that comes in the package.</Description>
-    <PackageTags>whatsapp;whatsapp-web;whatsapp-rust;messaging;bot</PackageTags>
+    <Description>WhatsApp multi-device client for .NET 10 and .NET 11 powered by whatsapp-rust. Link a number and handle messages, media, polls, groups, communities, newsletters, status updates, business tools, and voice/video calls. Native AOT-compatible with a bundled cross-platform bridge for Windows, Linux, and macOS (x64 &amp; Arm64) — no Rust toolchain required.</Description>
+    <PackageTags>whatsapp;whatsapp-web;whatsapp-api;whatsapp-rust;dotnet;csharp;rust;native-aot;messaging;voip;bot</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageProjectUrl>https://github.com/Stertz/WhatsAppRust.NET</PackageProjectUrl>
