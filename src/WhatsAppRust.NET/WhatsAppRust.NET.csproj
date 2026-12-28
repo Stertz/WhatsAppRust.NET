@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <PackageId>WhatsAppRust.NET</PackageId>
     <Authors>Lucas Fernando Padilha Stertz</Authors>
     <Description>WhatsApp for .NET: link a number, send and receive messages, files, groups and calls. Runs the Rust library whatsapp-rust in a small local process that comes in the package.</Description>
