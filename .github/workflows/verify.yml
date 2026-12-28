@@ -118,7 +118,7 @@ jobs:
   # Single macOS job builds both osx-arm64 and osx-x64 and runs .NET + AOT smoke tests to avoid repeated macOS runner queues.
   macos:
     name: macOS build and verify
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       BRIDGE_VERSION: ${{ inputs.version || '0.0.0-ci' }}
