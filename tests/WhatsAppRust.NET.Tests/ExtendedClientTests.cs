@@ -333,7 +333,9 @@ public sealed class ExtendedClientTests
             .On("POST /v1/calls/terminate", status: HttpStatusCode.NoContent)
             .On("GET /v1/calls/link/preview?tokenOrUrl=abc&video=true", """{"token":"abc","video":true,"creator":"77@lid","creatorPhoneNumber":"15550100@s.whatsapp.net","waitingRoomEnabled":true,"isAdmin":false}""")
             .On("GET /v1/calls/link/preview?tokenOrUrl=abc&video=false", """{"token":"abc","video":false,"creator":"77@lid","creatorPhoneNumber":null,"waitingRoomEnabled":false,"isAdmin":true}""")
-            .On("POST /v1/calls/link/join", """{"token":"abc","video":true,"callId":"C1","callCreator":"77@lid","waitingRoomEnabled":true,"inWaitingRoom":true,"isAdmin":false}""");
+            .On("POST /v1/calls/link/join", """{"token":"abc","video":true,"callId":"C1","callCreator":"77@lid","waitingRoomEnabled":true,"inWaitingRoom":true,"isAdmin":false}""")
+            .On("GET /v1/calls/lobby?callId=C1&callCreator=77%40lid", """{"callId":"C1","callCreator":"77@lid","groupJid":"444@g.us","transactionId":3,"media":"audio","connectedLimit":32,"joinable":true,"avUpgradable":false,"rekeyRequested":false,"participants":[{"jid":"77@lid","state":"connected","participantType":"creator","error":null,"devices":[{"jid":"77:1@lid","platform":"web","pid":1,"capabilityVersion":1}]}]}""")
+            .On("GET /v1/calls/lobby?callId=C2&callCreator=77%40lid", "null");
 
         await _client.AcceptGroupCallInviteAsync("C1", Ct);
         await _client.PreacceptGroupCallInviteAsync("C1", Ct);
@@ -348,8 +350,16 @@ public sealed class ExtendedClientTests
         Assert.True((await _client.PreviewCallLinkAsync("abc", true, Ct)).WaitingRoomEnabled);
         Assert.True((await _client.PreviewCallLinkAsync("abc", false, Ct)).IsAdmin);
         Assert.True((await _client.JoinCallLinkAsync("abc", true, Ct)).InWaitingRoom);
+        var lobby = await _client.QueryCallLobbyAsync("C1", Private, Ct);
+        Assert.NotNull(lobby);
+        Assert.Equal(("C1", Team, "audio", 3u, 32u, true, false, false),
+            (lobby.CallId, lobby.GroupJid, lobby.Media, lobby.TransactionId, lobby.ConnectedLimit, lobby.Joinable, lobby.AvUpgradable, lobby.RekeyRequested));
+        Assert.Single(lobby.Participants);
+        Assert.Equal(("77@lid", "connected", "creator"), (lobby.Participants[0].Jid, lobby.Participants[0].State, lobby.Participants[0].ParticipantType));
+        Assert.Equal(("77:1@lid", "web", 1u, 1u), (lobby.Participants[0].Devices[0].Jid, lobby.Participants[0].Devices[0].Platform, lobby.Participants[0].Devices[0].Pid, lobby.Participants[0].Devices[0].CapabilityVersion));
+        Assert.Null(await _client.QueryCallLobbyAsync("C2", Private, Ct));
 
-        // Exercise the three new WebSocket call endpoints against a minimal loopback HTTP responder.
+        // Exercise the WebSocket call endpoints against a minimal loopback HTTP responder.
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -357,7 +367,7 @@ public sealed class ExtendedClientTests
         var paths = new List<string>();
         var acceptLoop = Task.Run(async () =>
         {
-            for (var i = 0; i < 6; i++)
+            for (var i = 0; i < 10; i++)
             {
                 using var tcp = await listener.AcceptTcpClientAsync(Ct);
                 using var stream = tcp.GetStream();
@@ -375,10 +385,18 @@ public sealed class ExtendedClientTests
         await Assert.ThrowsAsync<WhatsAppException>(() => wsClient.PlaceGroupCallAsync([Private, Ana], cancellationToken: Ct));
         await Assert.ThrowsAsync<WhatsAppException>(() => wsClient.PlaceGroupBoundCallAsync(Team, false, Ct));
         await Assert.ThrowsAsync<WhatsAppException>(() => wsClient.PlaceGroupBoundCallAsync(Team, true, Ct));
+        await Assert.ThrowsAsync<WhatsAppException>(() => wsClient.StartVoiceChatAsync(Team, cancellationToken: Ct));
+        await Assert.ThrowsAsync<WhatsAppException>(() => wsClient.StartVoiceChatAsync(Team, [Private, Ana], Ct));
+        await Assert.ThrowsAsync<WhatsAppException>(() => wsClient.JoinVoiceChatAsync("C1", Private, Team, Ct));
+        await Assert.ThrowsAsync<WhatsAppException>(() => wsClient.JoinVoiceChatAsync("C1", Private, cancellationToken: Ct));
         await acceptLoop;
         Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/call-link?tokenOrUrl=tok&video=true ", StringComparison.Ordinal));
         Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/group?targets=77%40lid%2C15550100%40s.whatsapp.net&video=true&groupJid=444%40g.us ", StringComparison.Ordinal));
         Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/group?targets=77%40lid%2C15550100%40s.whatsapp.net&video=false ", StringComparison.Ordinal));
         Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/group-by-id?jid=444%40g.us&video=false ", StringComparison.Ordinal));
+        Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/voice-chat?jid=444%40g.us ", StringComparison.Ordinal));
+        Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/voice-chat?jid=444%40g.us&targets=77%40lid%2C15550100%40s.whatsapp.net ", StringComparison.Ordinal));
+        Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/voice-chat/join?callId=C1&callCreator=77%40lid&groupJid=444%40g.us ", StringComparison.Ordinal));
+        Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/voice-chat/join?callId=C1&callCreator=77%40lid ", StringComparison.Ordinal));
     }
 }

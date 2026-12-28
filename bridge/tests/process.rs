@@ -411,6 +411,7 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
         ("POST", "/v1/calls/terminate", format!(r#"{{"callId":"C1","peer":"{chat}","callCreator":"77@lid"}}"#)),
         ("GET", "/v1/calls/link/preview?tokenOrUrl=abc123&video=false", String::new()),
         ("POST", "/v1/calls/link/join", r#"{"tokenOrUrl":"abc123","video":true}"#.into()),
+        ("GET", "/v1/calls/lobby?callId=C1&callCreator=77%40lid", String::new()),
     ] {
         let (status, answer) = bridge.call(method, path, &body);
         assert_eq!(status, 409, "{method} {path}: {answer}");
@@ -445,6 +446,7 @@ fn an_unlinked_session_answers_the_app_and_refuses_what_needs_whatsapp() {
     assert_eq!(bridge.call("PUT", "/v1/profile/text-status", r#"{"text":"Hi","expiresInSeconds":0}"#).0, 400);
     assert_eq!(bridge.call("PUT", "/v1/favorites", r#"{"chats":["status@broadcast"]}"#).0, 400);
     assert_eq!(bridge.call("GET", "/v1/newsletters/capabilities?jid=444%40g.us", "").0, 400);
+    assert_eq!(bridge.call("GET", "/v1/calls/lobby?callId=&callCreator=77%40lid", "").0, 400);
     bridge.stop();
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -464,6 +466,14 @@ fn a_call_is_refused_before_its_socket_opens() {
         ("/v1/calls/group?targets=&video=false", TOKEN, "400"),
         ("/v1/calls/group-by-id?jid=444%40g.us&video=false", TOKEN, "409"),
         ("/v1/calls/group-by-id?jid=77%40lid&video=false", TOKEN, "400"),
+        ("/v1/calls/voice-chat?jid=444%40g.us", TOKEN, "409"),
+        ("/v1/calls/voice-chat?jid=444%40g.us&targets=77%40lid,88%40lid", TOKEN, "409"),
+        ("/v1/calls/voice-chat?jid=77%40lid", TOKEN, "400"),
+        ("/v1/calls/voice-chat?jid=444%40g.us&targets=", TOKEN, "400"),
+        ("/v1/calls/voice-chat/join?callId=C1&callCreator=77%40lid", TOKEN, "409"),
+        ("/v1/calls/voice-chat/join?callId=C1&callCreator=77%40lid&groupJid=444%40g.us", TOKEN, "409"),
+        ("/v1/calls/voice-chat/join?callId=&callCreator=77%40lid", TOKEN, "400"),
+        ("/v1/calls/voice-chat/join?callId=C1&callCreator=77%40lid&groupJid=77%40lid", TOKEN, "400"),
     ] {
         let mut stream = TcpStream::connect(&bridge.address).unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(20))).unwrap();

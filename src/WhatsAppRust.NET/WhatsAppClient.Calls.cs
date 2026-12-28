@@ -159,4 +159,42 @@ public sealed partial class WhatsAppClient
     /// <summary>Places a call bound to an existing WhatsApp group by its JID over WebSocket media.</summary>
     public Task<WebSocket> PlaceGroupBoundCallAsync(string groupJid, bool video = false, CancellationToken cancellationToken = default) =>
         OpenSocketAsync($"{At("v1/calls/group-by-id", groupJid)}&video={(video ? "true" : "false")}", cancellationToken);
+
+    /// <summary>Queries the lobby snapshot of a group call or voice chat, or null when no snapshot is returned.</summary>
+    public async Task<GroupCallLobby?> QueryCallLobbyAsync(string callId, string callCreator, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(callId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(callCreator);
+        var path = $"v1/calls/lobby?callId={Uri.EscapeDataString(callId)}&callCreator={Uri.EscapeDataString(callCreator)}";
+        using var response = await SendRequestAsync(HttpMethod.Get, path, null, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
+        return await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync(response.Content, WireJson.Default.GroupCallLobby, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Starts a lightweight audio-only voice chat in a group over WebSocket media.</summary>
+    /// <param name="groupJid">The group JID.</param>
+    /// <param name="targets">Optional specific members to target; when null, starts a whole-group voice chat.</param>
+    public Task<WebSocket> StartVoiceChatAsync(string groupJid, IReadOnlyList<string>? targets = null, CancellationToken cancellationToken = default)
+    {
+        var path = At("v1/calls/voice-chat", groupJid);
+        if (targets is not null)
+        {
+            path += $"&targets={Uri.EscapeDataString(string.Join(',', targets))}";
+        }
+
+        return OpenSocketAsync(path, cancellationToken);
+    }
+
+    /// <summary>Joins an active lightweight group voice chat without a ringing invitation over WebSocket media.</summary>
+    public Task<WebSocket> JoinVoiceChatAsync(string callId, string callCreator, string? groupJid = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(callId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(callCreator);
+        var path = $"v1/calls/voice-chat/join?callId={Uri.EscapeDataString(callId)}&callCreator={Uri.EscapeDataString(callCreator)}";
+        if (groupJid is not null)
+        {
+            path += $"&groupJid={Uri.EscapeDataString(groupJid)}";
+        }
+
+        return OpenSocketAsync(path, cancellationToken);
+    }
 }

@@ -48,6 +48,8 @@ public sealed class EventTests
         Assert.Contains(All(x => x.GetMediaRetry()), x => x is { MessageId: "M1", DirectPath: "/v/new" });
         Assert.Contains(All(x => x.GetMediaRetry()), x => x.DirectPath is null);
         Assert.All(All(x => x.GetCall()), x => Assert.NotEmpty(x.CallId));
+        var voiceChat = Assert.Single(All(x => x.GetCall()), x => x.IsLightweight);
+        Assert.Equal(("C4", "444@g.us", "audio", "vc_init"), (voiceChat.CallId, voiceChat.GroupJid, voiceChat.Media, voiceChat.SilenceReason));
         Assert.Single(All(x => x.GetHistory()));
         Assert.True(Contract.Single(x => x.Type == "Pin").GetProtobuf("Action", SyncActionValue.Types.PinAction.Parser).HasPinned);
         Assert.Equal("444@g.us", Contract.Single(x => x.Type == "Favorites").Data.GetProperty("Chats")[0].GetString());

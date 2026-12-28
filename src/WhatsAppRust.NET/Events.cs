@@ -176,7 +176,16 @@ public sealed record Presence(string From, bool Unavailable, DateTimeOffset? Las
 /// <summary>Someone types (<c>composing</c>), records (<c>composing</c> with the media <c>audio</c>) or stopped (<c>paused</c>).</summary>
 public sealed record ChatPresence(string Chat, string Sender, string SenderAlt, bool IsFromMe, bool IsGroup, string State, string Media);
 
-public sealed record CallSignal(string From, string CallCreator, string CallId, DateTimeOffset Timestamp, string? CallCreatorAlt, string? Media, string? GroupJid);
+public sealed record CallSignal(
+    string From,
+    string CallCreator,
+    string CallId,
+    DateTimeOffset Timestamp,
+    string? CallCreatorAlt,
+    string? Media,
+    string? GroupJid,
+    bool IsLightweight = false,
+    string? SilenceReason = null);
 
 /// <summary>A null path means that the phone does not have the file either.</summary>
 public sealed record MediaRetry(string ChatId, string MessageId, bool FromMe, string? DirectPath);

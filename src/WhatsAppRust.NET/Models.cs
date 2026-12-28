@@ -482,3 +482,28 @@ public sealed record CallLinkJoin(
     bool WaitingRoomEnabled,
     bool InWaitingRoom,
     bool IsAdmin);
+
+public sealed record GroupCallDevice(
+    string Jid,
+    string? Platform,
+    uint? Pid,
+    uint? CapabilityVersion);
+
+public sealed record GroupCallParticipant(
+    string Jid,
+    string? State,
+    string? ParticipantType,
+    uint? Error,
+    GroupCallDevice[] Devices);
+
+public sealed record GroupCallLobby(
+    string CallId,
+    string CallCreator,
+    string? GroupJid,
+    uint TransactionId,
+    string Media,
+    uint ConnectedLimit,
+    bool Joinable,
+    bool AvUpgradable,
+    bool RekeyRequested,
+    GroupCallParticipant[] Participants);

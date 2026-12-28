@@ -14,6 +14,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::Instant;
+use whatsapp_rust::voip::direct::{self, DirectAudio};
 use whatsapp_rust::voip::{
     CallEvent, CallHandle, CallLinkMedia, KeyframeUrgency, TimedVideoFrame, VIDEO_UPGRADE_TIMEOUT, VideoFrame,
     VideoSource, VideoState, VideoUpgradeToken,
@@ -48,6 +49,8 @@ pub enum Plan {
     CallLink { token_or_url: String, media: CallLinkMedia, video: bool },
     GroupCall { targets: Vec<Jid>, group_jid: Option<Jid>, video: bool },
     GroupBoundCall { group_jid: Jid, video: bool },
+    VoiceChat { group_jid: Jid, targets: Option<Vec<Jid>> },
+    JoinVoiceChat { call_id: String, call_creator: Jid, group_jid: Option<Jid> },
 }
 
 /// What WhatsApp says about a call outside of its media.
@@ -78,6 +81,10 @@ enum Command {
     Mute { on: bool },
     Video { on: bool },
     Keyframe,
+    Invite { jid: String },
+    Ring { jid: String },
+    Wave { jid: String },
+    WaveAll,
     HangUp,
 }
 
@@ -197,6 +204,14 @@ async fn start(session: &Session, plan: &Plan, ends: &Ends) -> Result<CallHandle
         Plan::GroupBoundCall { group_jid, video } => {
             let call = voip.group_call_by_id(group_jid).audio(microphone, speaker);
             if *video { call.video(ends.camera(), ends.screen.0.clone()).start().await } else { call.start().await }
+        }
+        Plan::VoiceChat { group_jid, targets } => {
+            let audio = DirectAudio::Pcm { source: Arc::new(microphone), sink: Arc::new(speaker) };
+            direct::voice_chat(session.client.clone(), group_jid, targets.as_deref(), audio).await
+        }
+        Plan::JoinVoiceChat { call_id, call_creator, group_jid } => {
+            let audio = DirectAudio::Pcm { source: Arc::new(microphone), sink: Arc::new(speaker) };
+            direct::join_voice_chat(session.client.clone(), call_id, call_creator, group_jid.as_ref(), audio).await
         }
     }
 }
@@ -320,6 +335,19 @@ impl Live {
                 self.handle.request_peer_keyframe(KeyframeUrgency::Coalesced);
                 Ok(())
             }
+            Command::Invite { jid } => match jid.parse::<Jid>() {
+                Ok(target) => self.handle.invite_participant(&target).await,
+                Err(_) => Err(CallError::Setup("invalid participant JID".into())),
+            },
+            Command::Ring { jid } => match jid.parse::<Jid>() {
+                Ok(target) => self.handle.ring_participant(&target).await,
+                Err(_) => Err(CallError::Setup("invalid participant JID".into())),
+            },
+            Command::Wave { jid } => match jid.parse::<Jid>() {
+                Ok(target) => self.handle.wave_participant(&target).await,
+                Err(_) => Err(CallError::Setup("invalid participant JID".into())),
+            },
+            Command::WaveAll => self.handle.wave_all().await,
             Command::Video { on: false } | Command::HangUp => Ok(()),
         };
         if let Err(error) = done {
@@ -493,6 +521,10 @@ async fn talk(
             (true, *video, group_jid.clone().or_else(|| targets.first().cloned()))
         }
         Plan::GroupBoundCall { group_jid, video } => (true, *video, Some(group_jid.clone())),
+        Plan::VoiceChat { group_jid, .. } => (true, false, Some(group_jid.clone())),
+        Plan::JoinVoiceChat { group_jid, call_creator, .. } => {
+            (false, false, Some(group_jid.clone().unwrap_or_else(|| call_creator.clone())))
+        }
     };
     let note = |kind: &'static str| {
         if let Some(peer) = &peer {
@@ -642,6 +674,10 @@ mod tests {
         assert_eq!(command(r#"{"type":"mute","on":true}"#), Some(Command::Mute { on: true }));
         assert_eq!(command(r#"{"type":"video","on":false}"#), Some(Command::Video { on: false }));
         assert_eq!(command(r#"{"type":"keyframe"}"#), Some(Command::Keyframe));
+        assert_eq!(command(r#"{"type":"invite","jid":"77@lid"}"#), Some(Command::Invite { jid: "77@lid".into() }));
+        assert_eq!(command(r#"{"type":"ring","jid":"77@lid"}"#), Some(Command::Ring { jid: "77@lid".into() }));
+        assert_eq!(command(r#"{"type":"wave","jid":"77@lid"}"#), Some(Command::Wave { jid: "77@lid".into() }));
+        assert_eq!(command(r#"{"type":"waveAll"}"#), Some(Command::WaveAll));
         assert_eq!(command(r#"{"type":"hangUp"}"#), Some(Command::HangUp));
         assert_eq!(command(r#"{"type":"other"}"#), None);
         assert_eq!(command("no"), None);

@@ -75,8 +75,11 @@ impl Shared {
     fn follow_call(&self, call: &IncomingCall) {
         let id = call.action.call_id();
         match &call.action {
-            // Retain direct and group offers that are still ringing; ended/offline offers are ignored.
-            CallAction::Offer { .. } if !call.offline && !call.offer_state.is_ended() => {
+            // Retain direct and group offers that are still ringing; ended, offline and silent voice-chat
+            // announcements are ignored so they never replace an answerable offer with the same id.
+            CallAction::Offer { .. }
+                if !call.offline && !call.offer_state.is_ended() && !call.is_voice_chat_announcement() =>
+            {
                 self.offers().insert(id.to_owned(), Box::new(call.clone()));
             }
             CallAction::Accept { .. } | CallAction::Reject { .. } | CallAction::Terminate { .. } => {
@@ -373,5 +376,67 @@ mod tests {
         assert_eq!(signal, events::history(&bytes));
         assert_eq!(names, [Names { push_name: Some("Ana".into()), ..Names::of("1@s.whatsapp.net") }]);
         assert!(read_history(b"broken").is_err());
+    }
+
+    #[test]
+    fn a_voice_chat_announcement_never_replaces_an_answerable_offer() {
+        let dir = std::env::temp_dir().join(format!("whatsapp-bridge-session-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let shared = Shared {
+            feed: Arc::new(Feed::default()),
+            directory: Directory::open(&dir.join(NAMES)).unwrap(),
+            identity: dir.join(IDENTITY),
+            linked: AtomicBool::new(false),
+            pairing: broadcast::channel(4).0,
+            acks: Mutex::default(),
+            offers: Mutex::default(),
+            heard: broadcast::channel(4).0,
+            calling: AtomicBool::new(false),
+        };
+        let creator: whatsapp_rust::Jid = "77@lid".parse().unwrap();
+        let group: whatsapp_rust::Jid = "444@g.us".parse().unwrap();
+        let ringing = IncomingCall::builder()
+            .from(creator.clone())
+            .stanza_id("S1".into())
+            .offline(false)
+            .action(CallAction::Offer {
+                call_id: "C1".into(),
+                call_creator: creator.clone(),
+                caller_pn: None,
+                caller_country_code: None,
+                device_class: None,
+                joinable: true,
+                is_video: false,
+                audio: vec![],
+                group_jid: Some(group.clone()),
+            })
+            .build();
+        let announcement = IncomingCall::builder()
+            .from(creator.clone())
+            .stanza_id("S2".into())
+            .offline(false)
+            .is_lightweight(true)
+            .silence_reason("vc_init".into())
+            .action(CallAction::Offer {
+                call_id: "C1".into(),
+                call_creator: creator,
+                caller_pn: None,
+                caller_country_code: None,
+                device_class: None,
+                joinable: true,
+                is_video: false,
+                audio: vec![],
+                group_jid: Some(group),
+            })
+            .build();
+        assert!(announcement.is_voice_chat_announcement());
+
+        shared.follow_call(&ringing);
+        shared.follow_call(&announcement);
+        let kept = shared.offers().get("C1").cloned().expect("answerable offer retained");
+        assert_eq!(kept.stanza_id, "S1");
+        assert!(!kept.is_lightweight);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
