@@ -38,6 +38,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: bash scripts/check-commit-messages.sh '${{ github.event.pull_request.base.sha }}' '${{ github.event.pull_request.head.sha }}'
       - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/upstream-api -> target
+          shared-key: upstream-api
       - name: Check the tool that reads whatsapp-rust
         working-directory: tools/upstream-api
         run: |
@@ -50,6 +54,27 @@ jobs:
           cargo run --quiet --locked --manifest-path tools/upstream-api/Cargo.toml -- check "$RUNNER_TEMP/upstream" docs
           bash scripts/sync-proto.sh "$RUNNER_TEMP/upstream"
           git diff --exit-code
+
+  bridge-check:
+    name: Bridge lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bridge -> target
+          shared-key: bridge-check
+      - name: Format, lint and test
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
 
   bridge:
     name: Bridge ${{ matrix.platform }}
@@ -64,9 +89,9 @@ jobs:
           - { platform: linux-arm64, runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
           - { platform: win-x64, runner: windows-latest, target: x86_64-pc-windows-msvc }
           - { platform: win-arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc }
-          # Cross-compile osx-arm64 on macos-15-intel to avoid Apple Silicon runner capacity timeouts.
-          - { platform: osx-arm64, runner: macos-15-intel, target: aarch64-apple-darwin, cross: true }
-          - { platform: osx-x64, runner: macos-15-intel, target: x86_64-apple-darwin }
+          - { platform: osx-arm64, runner: macos-15, target: aarch64-apple-darwin }
+          # Cross-compile osx-x64 on Apple Silicon to avoid slow and throttled Intel macOS runners.
+          - { platform: osx-x64, runner: macos-15, target: x86_64-apple-darwin }
     env:
       BRIDGE_VERSION: ${{ inputs.version || '0.0.0-ci' }}
       # Windows needs no Visual C++ runtime installed.
@@ -79,28 +104,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install && rustup target add ${{ matrix.target }}
-      - uses: actions/cache@v6
+      - uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            bridge/target
-          key: bridge-${{ matrix.platform }}-${{ hashFiles('rust-toolchain.toml', 'bridge/Cargo.lock') }}
-          restore-keys: bridge-${{ matrix.platform }}-
-      - name: Format and lint
-        if: matrix.platform == 'linux-x64'
-        run: |
-          cargo fmt --check
-          cargo clippy --release --locked --all-targets --target ${{ matrix.target }} -- -D warnings
-      - name: Test
-        if: ${{ !matrix.cross }}
-        run: cargo test --release --locked --target ${{ matrix.target }}
+          workspaces: bridge -> target
+          shared-key: bridge-${{ matrix.platform }}
       - name: Build
         run: |
           cargo build --release --locked --target ${{ matrix.target }}
           mkdir -p ../artifacts/bridge
           cp target/${{ matrix.target }}/release/whatsapp-bridge${{ startsWith(matrix.platform, 'win') && '.exe' || '' }} ../artifacts/bridge/
           [[ '${{ matrix.platform }}' != osx-arm64 ]] || file ../artifacts/bridge/whatsapp-bridge | grep -q 'arm64'
+          [[ '${{ matrix.platform }}' != osx-x64 ]] || file ../artifacts/bridge/whatsapp-bridge | grep -q 'x86_64'
       - uses: actions/upload-artifact@v7
         with:
           name: bridge-${{ matrix.platform }}
@@ -118,12 +132,14 @@ jobs:
         include:
           - { platform: linux-x64, runner: ubuntu-latest }
           - { platform: win-x64, runner: windows-latest }
-          - { platform: osx-x64, runner: macos-15-intel }
+          - { platform: osx-arm64, runner: macos-15 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
       - uses: actions/download-artifact@v8
         with:
           name: bridge-${{ matrix.platform }}
@@ -144,7 +160,7 @@ jobs:
 
   package:
     name: Package
-    needs: bridge
+    needs: [bridge, bridge-check]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -152,6 +168,8 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
       - uses: actions/download-artifact@v8
         with:
           pattern: bridge-*
@@ -195,13 +213,15 @@ jobs:
           - { platform: linux-arm64, runner: ubuntu-22.04-arm }
           - { platform: win-x64, runner: windows-latest }
           - { platform: win-arm64, runner: windows-11-arm }
-          - { platform: osx-x64, runner: macos-15-intel }
+          - { platform: osx-arm64, runner: macos-15 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
           dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
       - uses: actions/download-artifact@v8
         with:
           name: package

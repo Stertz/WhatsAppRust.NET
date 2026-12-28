@@ -55,6 +55,11 @@ jobs:
         run: |
           rustup toolchain install
           cargo run --quiet --locked --manifest-path tools/upstream-api/Cargo.toml -- compare "$RUNNER_TEMP/pinned" "$RUNNER_TEMP/latest" docs >> artifacts/upstream/report.md
+      - uses: Swatinem/rust-cache@v2
+        if: steps.compare.outcome == 'success'
+        with:
+          workspaces: bridge -> target
+          shared-key: upstream-bridge
       - name: Move the bridge to it
         id: update
         if: steps.compare.outcome == 'success'
@@ -71,7 +76,7 @@ jobs:
         run: |
           (
             cd bridge
-            cargo test --release --locked
+            cargo test --locked
             cargo build --release --locked
             cd ..
             WHATSAPP_BRIDGE="$PWD/bridge/target/release/whatsapp-bridge" dotnet test --project tests/WhatsAppRust.NET.Tests --configuration Release
