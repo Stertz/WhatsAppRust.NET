@@ -14,6 +14,14 @@ public sealed partial class WhatsAppClient
         return DoAsync(HttpMethod.Post, "v1/app-state/send", Json(new(collection, changes), WireJson.Default.AppStateRequest), cancellationToken);
     }
 
+    /// <summary>Removes app-state actions from a collection across linked devices.</summary>
+    public Task RemoveAppStateAsync(string collection, IReadOnlyList<AppStateChange> changes, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+        ArgumentNullException.ThrowIfNull(changes);
+        return DoAsync(HttpMethod.Post, "v1/app-state/remove", Json(new(collection, changes), WireJson.Default.AppStateRequest), cancellationToken);
+    }
+
     /// <summary>Reads again a collection of settings; what changed comes as events.</summary>
     /// <param name="fromStart">Reads all of it, not only what is new.</param>
     public Task FetchAppStateAsync(string collection, bool fromStart = false, CancellationToken cancellationToken = default) =>

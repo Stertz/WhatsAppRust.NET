@@ -34,8 +34,9 @@ use whatsapp_rust::waproto::protobuf::Message as _;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
     ClientError, ErrorChainExt, GroupCreateOptions, GroupParticipantOptions, IqError, Jid, MessageId, MessageRef,
-    MessageSecret, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, SendError, SendOptions,
-    SendRequest, SendResult, StanzaId, StatusPrivacySetting, StatusSendOptions, UploadOptions, WAPatchName, schemas,
+    MessageSecret, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, ReceiptVisibility, SendError,
+    SendOptions, SendRequest, SendResult, StanzaId, StatusPrivacySetting, StatusSendOptions, UploadOptions,
+    WAPatchName, schemas,
 };
 
 use crate::calls::{self, Plan};
@@ -156,6 +157,11 @@ pub fn routes(session: Arc<Session>, token: String) -> Router {
         .merge(crate::groups::routes())
         .merge(crate::account::routes())
         .merge(crate::scheduled::routes())
+        .merge(crate::newsletter::routes())
+        .merge(crate::community::routes())
+        .merge(crate::business::routes())
+        .merge(crate::messaging::routes())
+        .merge(crate::voip_api::routes())
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn(move |request: Request, next: Next| {
             let token = token.clone();
@@ -438,6 +444,16 @@ pub(crate) struct Read {
     #[serde(default)]
     sender_jid: String,
     pub(crate) ids: Vec<String>,
+    pub(crate) visibility: Option<String>,
+}
+
+pub(crate) fn parse_visibility(value: Option<&str>) -> Result<ReceiptVisibility, Refusal> {
+    match value {
+        None | Some("") | Some("account") => Ok(ReceiptVisibility::AccountPrivacy),
+        Some("visible") => Ok(ReceiptVisibility::Visible),
+        Some("selfOnly") => Ok(ReceiptVisibility::SelfOnly),
+        Some(_) => Err(invalid("Provide visibility: account, visible, or selfOnly.")),
+    }
 }
 
 impl Read {
@@ -454,9 +470,10 @@ impl Read {
 
 async fn read(State(session): Shared, Json(request): Json<Read>) -> Answer {
     let (chat, sender) = request.checked()?;
+    let visibility = parse_visibility(request.visibility.as_deref())?;
     connected(&session)?;
     let ids: Vec<&str> = request.ids.iter().map(String::as_str).collect();
-    session.client.mark_as_read(&chat, sender.as_ref(), &ids).await.map_err(failed)?;
+    session.client.mark_as_read_with_visibility(&chat, sender.as_ref(), &ids, visibility).await.map_err(failed)?;
     done()
 }
 
@@ -468,6 +485,7 @@ struct Older {
     is_from_me: bool,
     timestamp: Option<DateTime<Utc>>,
     count: i32,
+    request_id: Option<String>,
 }
 
 /// Where the request starts. The protocol calls this field `oldestMsgTimestampMS`, but the phone reads it in seconds.
@@ -480,12 +498,26 @@ async fn older(State(session): Shared, Json(request): Json<Older>) -> Answer {
     if request.id.is_empty() || request.count < 1 {
         return Err(invalid("Provide the oldest message and how many to ask."));
     }
+    let request_id =
+        request.request_id.map(MessageId::new).transpose().map_err(|_| invalid("Provide a valid request ID."))?;
     connected(&session)?;
-    session
-        .client
-        .fetch_message_history(&chat, &request.id, request.is_from_me, starting_at(request.timestamp), request.count)
-        .await
-        .map_err(failed)?;
+    let ts = starting_at(request.timestamp);
+    match request_id {
+        Some(id) => {
+            session
+                .client
+                .fetch_message_history_with_id(&chat, &request.id, request.is_from_me, ts, request.count, &id)
+                .await
+                .map_err(failed)?;
+        }
+        None => {
+            let _ = session
+                .client
+                .fetch_message_history(&chat, &request.id, request.is_from_me, ts, request.count)
+                .await
+                .map_err(failed)?;
+        }
+    }
     done()
 }
 
@@ -656,22 +688,22 @@ async fn recover_settings(State(session): Shared, Json(request): Json<Collection
 }
 
 #[derive(Deserialize)]
-struct Mutation {
-    index: Vec<String>,
-    version: u32,
+pub(crate) struct Mutation {
+    pub(crate) index: Vec<String>,
+    pub(crate) version: u32,
     #[serde(deserialize_with = "bytes")]
-    value: Vec<u8>,
+    pub(crate) value: Vec<u8>,
 }
 
 #[derive(Deserialize)]
-struct Settings {
-    r#type: String,
-    mutations: Vec<Mutation>,
+pub(crate) struct Settings {
+    pub(crate) r#type: String,
+    pub(crate) mutations: Vec<Mutation>,
 }
 
 /// The setting a change is about. One that does not match what WhatsApp expects is refused here: a wrong one would
 /// break the settings of the account on every device.
-fn change(kind: &str, mutation: &Mutation) -> Option<(&'static schemas::Schema, wa::SyncActionValue)> {
+pub(crate) fn change(kind: &str, mutation: &Mutation) -> Option<(&'static schemas::Schema, wa::SyncActionValue)> {
     let action = mutation.index.first()?;
     let schema = schemas::ALL.iter().find(|x| x.name == action)?;
     let value = wa::SyncActionValue::decode_from_slice(&mutation.value).ok()?;
@@ -1101,7 +1133,7 @@ async fn pick_up(State(session): Shared, Query(asked): Query<PickUp>, socket: We
     })
 }
 
-fn carry(
+pub(crate) fn carry(
     session: Arc<Session>,
     socket: WebSocketUpgrade,
     plan: impl FnOnce(&Session) -> Result<Plan, Refusal>,

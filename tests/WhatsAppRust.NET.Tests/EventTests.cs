@@ -36,7 +36,8 @@ public sealed class EventTests
             object?[] read = [received.GetMessage(), received.GetHistory(), received.GetReceipt(), received.GetPresence(),
                 received.GetChatPresence(), received.GetCall(), received.GetMediaRetry(), received.GetGroupChange(),
                 received.GetRestriction(), received.GetScheduledKey()];
-            var known = received.Type is "Message" or "HistorySync" or "Receipt" or "Presence" or "ChatPresence" or "MediaRetry" or "Group" or "Restriction" or "ScheduledRevealed" || received.Type.StartsWith("Call", StringComparison.Ordinal);
+            var known = received.Type is "Message" or "HistorySync" or "Receipt" or "Presence" or "ChatPresence" or "MediaRetry"
+                or "Group" or "Restriction" or "ScheduledRevealed" or "CallOffer" or "CallOfferNotice" or "CallAccept" or "CallReject" or "CallTerminate";
             Assert.Equal(known ? 1 : 0, read.Count(x => x is not null));
         }
 

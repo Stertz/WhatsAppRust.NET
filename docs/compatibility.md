@@ -2,7 +2,7 @@
 
 <!-- Written by tools/upstream-api from upstream-api.tsv. -->
 
-210 of the 383 methods and events an application can use are available, and 173 are not made yet. Another 114 are left out: they only make sense inside of the library.
+378 of the 378 methods and events an application can use are available, and 0 are not made yet. Another 119 are left out: they only make sense inside of the library.
 
 ## AppStateSettings (3/3)
 
@@ -21,17 +21,24 @@
 | `is_blocked` | `GetBlockedAsync` |
 | `unblock` | `SetBlockedAsync` |
 
-## Bots (0/2)
+## Bots (2/2)
 
-Not yet: `hatch_profile`, `list`.
+| whatsapp-rust | .NET |
+| --- | --- |
+| `hatch_profile` | `GetHatchBotProfileAsync` |
+| `list` | `ListBotsAsync` |
 
-## Business (1/7)
+## Business (7/7)
 
 | whatsapp-rust | .NET |
 | --- | --- |
 | `get_catalog` | `GetCatalogAsync` |
-
-Not yet: `get_collections`, `get_order`, `remove_cover_photo`, `set_cover_photo`, `update_profile`, `with_catalog_visitor_token`.
+| `get_collections` | `GetBusinessCollectionsAsync` |
+| `get_order` | `GetBusinessOrderAsync` |
+| `remove_cover_photo` | `RemoveBusinessCoverPhotoAsync` |
+| `set_cover_photo` | `SetBusinessCoverPhotoAsync` |
+| `update_profile` | `UpdateBusinessProfileAsync` |
+| `with_catalog_visitor_token` | `GetCatalogAsync`, `GetBusinessCollectionsAsync` |
 
 ## ChatActions (21/21)
 
@@ -59,9 +66,19 @@ Not yet: `get_collections`, `get_order`, `remove_cover_photo`, `set_cover_photo`
 | `unpin_chat` | `SendAppStateAsync` |
 | `unstar_message` | `SendAppStateAsync` |
 
-## ChatAssignments (0/9)
+## ChatAssignments (9/9)
 
-Not yet: `agents`, `agents_if_complete`, `assign_chat`, `assigned_agent`, `assigned_agent_if_complete`, `assigned_chats`, `assigned_chats_if_complete`, `readiness`, `unassign_chat`.
+| whatsapp-rust | .NET |
+| --- | --- |
+| `agents` | `GetBusinessAgentsAsync` |
+| `agents_if_complete` | `GetBusinessAgentsAsync` |
+| `assign_chat` | `AssignChatAsync` |
+| `assigned_agent` | `GetAssignedAgentAsync` |
+| `assigned_agent_if_complete` | `GetAssignedAgentAsync` |
+| `assigned_chats` | `GetAssignedChatsAsync` |
+| `assigned_chats_if_complete` | `GetAssignedChatsAsync` |
+| `readiness` | `GetChatAssignmentsReadinessAsync` |
+| `unassign_chat` | `UnassignChatAsync` |
 
 ## ChatThemes (3/3)
 
@@ -80,33 +97,54 @@ Not yet: `agents`, `agents_if_complete`, `assign_chat`, `assigned_agent`, `assig
 | `send_paused` | `SetTypingAsync` |
 | `send_recording` | `SetTypingAsync` |
 
-## Client (44/74)
+## Client (74/74)
 
 | whatsapp-rust | .NET |
 | --- | --- |
+| `cancel_pair_code` | `CancelPairCodeAsync` |
 | `download` | `DownloadAsync` |
+| `download_to_writer` | `DownloadToAsync` |
 | `edit_message` | `EditTextAsync` |
+| `edit_message_encrypted_raw` | `EditEncryptedMessageAsync` |
 | `edit_message_raw` | `EditTextAsync` |
 | `fetch_message_history` | `RequestHistoryAsync` |
+| `fetch_message_history_with_id` | `RequestHistoryAsync` |
 | `fetch_privacy_settings` | `GetPrivacyAsync` |
+| `fetch_sticker_pack` | `FetchStickerPackAsync` |
 | `forward_message` | `ForwardAsync` |
+| `generate_link_preview` | `GenerateLinkPreviewAsync` |
 | `generate_message_id` | `GenerateMessageIdAsync` |
 | `get_business_profile` | `GetBusinessProfileAsync` |
 | `get_lid_pn_entry` | `GetBlockedAsync` |
 | `is_logged_in` | `GetStatusAsync` |
 | `is_socket_connected` | `GetStatusAsync` |
+| `keep_message` | `KeepMessageAsync` |
+| `keep_message_raw` | `KeepMessageAsync` |
 | `lid` | `GetProfileAsync` |
 | `logout` | `LogoutAsync` |
 | `mark_as_played` | `MarkPlayedAsync` |
+| `mark_as_played_with_visibility` | `MarkPlayedAsync` |
 | `mark_as_read` | `MarkReadAsync` |
+| `mark_as_read_with_visibility` | `MarkReadAsync` |
 | `mark_message_played` | `MarkPlayedAsync` |
+| `mark_message_played_with_visibility` | `MarkPlayedAsync` |
 | `mark_message_read` | `MarkReadAsync` |
+| `mark_message_read_with_visibility` | `MarkReadAsync` |
+| `memory_report` | `GetMemoryReportAsync` |
 | `pair_with_code` | `PairWithPhoneAsync` |
+| `pause` | `PauseAsync` |
 | `pin_message` | `PinMessageAsync` |
 | `pin_message_raw` | `PinMessageAsync` |
 | `pn` | `GetProfileAsync` |
 | `push_name` | `GetProfileAsync` |
+| `reachability` | `GetReachabilityAsync` |
+| `reconnect` | `ReconnectAsync` |
+| `reconnect_immediately` | `ReconnectAsync` |
+| `remove_app_state_action` | `RemoveAppStateAsync` |
+| `request_full_history_sync` | `RequestFullHistorySyncAsync` |
+| `request_full_history_sync_with_id` | `RequestFullHistorySyncAsync` |
 | `request_syncd_snapshot_recovery` | `RecoverAppStateAsync` |
+| `resume` | `ResumeAsync` |
 | `resync_app_state` | `FetchAppStateAsync` |
 | `resync_app_state_collection` | `FetchAppStateAsync` |
 | `revoke_message` | `DeleteMessageAsync` |
@@ -115,38 +153,61 @@ Not yet: `agents`, `agents_if_complete`, `assign_chat`, `assigned_agent`, `assig
 | `send` | `SendAsync` |
 | `send_app_state_action` | `SendAppStateAsync` |
 | `send_message` | `SendAsync` |
+| `send_passkey_confirmation` | `SendPasskeyConfirmationAsync` |
+| `send_passkey_response` | `SendPasskeyResponseAsync` |
 | `send_reaction` | `SendReactionAsync` |
 | `send_reaction_raw` | `SendReactionAsync` |
+| `send_spam_report` | `SendSpamReportAsync` |
 | `send_text` | `SendTextAsync` |
+| `send_text_with_link_preview` | `SendTextWithLinkPreviewAsync` |
 | `set_chat_disappearing_timer` | `SetDisappearingAsync` |
 | `set_default_disappearing_mode` | `SetDefaultDisappearingAsync` |
+| `set_force_active_delivery_receipts` | `SetSessionOptionsAsync` |
+| `set_privacy_disallowed_list` | `SetPrivacyDisallowedListAsync` |
 | `set_privacy_setting` | `SetPrivacyAsync` |
+| `set_skip_history_sync` | `SetSessionOptionsAsync` |
 | `shutdown` | `DisposeAsync` |
+| `stats` | `GetStatsAsync` |
 | `subscribe` | `ListenAsync` |
 | `subscribe_handler` | `ListenAsync` |
 | `unpin_message` | `UnpinMessageAsync` |
 | `unpin_message_raw` | `UnpinMessageAsync` |
 | `upload` | `UploadAsync` |
+| `upload_stream` | `UploadAsync` |
 | `wait_for_session_ready` | `WaitUntilReadyAsync` |
-
-Not yet: `cancel_pair_code`, `download_to_writer`, `edit_message_encrypted_raw`, `fetch_message_history_with_id`, `fetch_sticker_pack`, `generate_link_preview`, `keep_message`, `keep_message_raw`, `mark_as_played_with_visibility`, `mark_as_read_with_visibility`, `mark_message_played_with_visibility`, `mark_message_read_with_visibility`, `memory_report`, `pause`, `reachability`, `reconnect`, `reconnect_immediately`, `remove_app_state_action`, `request_full_history_sync`, `request_full_history_sync_with_id`, `resume`, `send_passkey_confirmation`, `send_passkey_response`, `send_spam_report`, `send_text_with_link_preview`, `set_force_active_delivery_receipts`, `set_privacy_disallowed_list`, `set_skip_history_sync`, `stats`, `upload_stream`.
 
 Left out: `ab_prop_enabled`, `ab_prop_str`, `ab_props_fetch_enabled`, `acknowledge_stanza`, `acquire_decrypted_payload_forwarding`, `acquire_enc_decrypt_failed_forwarding`, `acquire_raw_node_forwarding`, `acquire_sent_frame_forwarding`, `add_lid_pn_mapping`, `add_lid_pn_mappings`, `add_stanza_interceptor`, `auto_reconnect_enabled`, `clean_dirty_bits`, `connect`, `device_memo_stats`, `ensure_pre_keys`, `ensure_primary_app_state_key`, `execute`, `execute_streaming`, `fetch_props`, `flush_pending_signal_state`, `generate_link_preview_with`, `has_enc_handler`, `http_client`, `identity_tags`, `is_lid_migrated`, `is_mobile_primary`, `is_paused`, `is_session_ready`, `is_socket_ready`, `mobile_primary`, `persistence_manager`, `plugin`, `plugin_event_router`, `plugin_manifests`, `plugin_stats`, `pq_signal_policy`, `presence_policy`, `primary_link_preview_support`, `process_sync_task`, `query_usync`, `refresh_media_conn`, `refresh_pre_keys`, `refresh_pre_keys_with_count`, `reject_stanza`, `replay_history_sync_notification`, `request_message_retry`, `resource_report`, `retransmit_message`, `retry_pdo_placeholder_resend_request`, `rotate_signed_pre_key`, `run_cache_maintenance`, `send_digest_key_bundle`, `send_history_sync_server_error_receipt`, `send_iq`, `send_iq_node`, `send_node`, `send_pdo_placeholder_resend_request`, `send_raw_bytes`, `set_ab_props_fetch`, `set_auto_reconnect`, `set_client_profile`, `set_device_props`, `set_group_notification_facts_provider`, `set_passive`, `set_passkey_authenticator`, `set_pq_signal_policy`, `set_presence_policy`, `set_relay_datagram_dialer`, `set_relay_transport_provider`, `set_resend_rate_limit`, `set_wanted_pre_key_count`, `shutdown_signal`, `signal_shutdown_sync`, `skip_history_sync_enabled`, `store_release`, `subscribe_chatstate_handler`, `typed_http_client`, `validate_digest_key`, `wait_for_node`, `wait_for_sent_node`, `wait_for_socket_ready`, `wait_for_startup_sync`, `wait_until_reachable`, `wanted_pre_key_count`.
 
-## Comments (0/4)
-
-Not yet: `send_message`, `send_message_raw`, `send_text`, `send_text_raw`.
-
-## Community (4/17)
+## Comments (4/4)
 
 | whatsapp-rust | .NET |
 | --- | --- |
+| `send_message` | `SendCommentAsync` |
+| `send_message_raw` | `SendCommentAsync` |
+| `send_text` | `SendCommentTextAsync` |
+| `send_text_raw` | `SendCommentTextAsync` |
+
+## Community (17/17)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `create` | `CreateCommunityAsync` |
+| `create_subgroup` | `CreateCommunitySubgroupAsync` |
+| `create_subgroup_with_options` | `CreateCommunitySubgroupAsync` |
+| `deactivate` | `DeactivateCommunityAsync` |
+| `fetch_participating_metadata` | `GetCommunitiesMetadataAsync` |
+| `get_linked_groups_participants` | `GetCommunityParticipantsAsync` |
+| `get_subgroup_participant_counts` | `GetCommunitySubgroupCountsAsync` |
+| `get_subgroups` | `GetCommunitySubgroupsAsync` |
 | `join_subgroup` | `JoinCommunitySubgroupAsync` |
 | `join_subgroup_with_kind` | `JoinCommunitySubgroupAsync` |
 | `leave` | `LeaveCommunityAsync` |
+| `link_subgroups` | `LinkCommunitySubgroupsAsync` |
+| `list_participating` | `ListCommunitiesAsync` |
+| `query_linked_group` | `QueryCommunitySubgroupAsync` |
+| `remove_participants` | `RemoveCommunityParticipantsAsync` |
 | `set_allow_subgroup_suggestions` | `SetCommunitySubgroupSuggestionsAsync` |
-
-Not yet: `create`, `create_subgroup`, `create_subgroup_with_options`, `deactivate`, `fetch_participating_metadata`, `get_linked_groups_participants`, `get_subgroup_participant_counts`, `get_subgroups`, `link_subgroups`, `list_participating`, `query_linked_group`, `remove_participants`, `unlink_subgroups`.
+| `unlink_subgroups` | `UnlinkCommunitySubgroupsAsync` |
 
 ## Contacts (3/3)
 
@@ -156,7 +217,7 @@ Not yet: `create`, `create_subgroup`, `create_subgroup_with_options`, `deactivat
 | `get_user_info` | `GetUsersAsync`, `GetAccountAsync` |
 | `is_on_whatsapp` | `CheckPhonesAsync` |
 
-## Event (52/84)
+## Event (84/84)
 
 | whatsapp-rust | .NET |
 | --- | --- |
@@ -164,23 +225,39 @@ Not yet: `create`, `create_subgroup`, `create_subgroup_with_options`, `deactivat
 | `ArchiveUpdate` | `Archive` |
 | `BusinessStatusUpdate` | `BusinessName` |
 | `CallEndedElsewhere` | `CallAccept`, `CallReject` |
+| `CallLogHistory` | `CallLogHistory` |
+| `CallLogSync` | `CallLogSync` |
+| `ChatAssignmentUpdate` | `ChatAssignment` |
 | `ChatPresence` | `ChatPresence` |
 | `ChatThemeUpdate` | `Theme` |
 | `ClearChatUpdate` | `ClearChat` |
+| `ClientExpirationChanged` | `ClientExpiration` |
+| `ClientOutdated` | `ClientOutdated` |
+| `CompanionCodeRequest` | `CompanionCodeRequest` |
+| `ConnectFailure` | `ConnectFailure` |
 | `Connected` | `Connection` |
+| `ContactNumberChanged` | `ContactNumberChanged` |
 | `ContactRemoved` | `Contact` |
+| `ContactSyncRequested` | `ContactSyncRequested` |
 | `ContactUpdate` | `Contact` |
+| `ContactUpdated` | `ContactUpdated` |
 | `DeleteChatUpdate` | `DeleteChat` |
 | `DeleteMessageForMeUpdate` | `DeleteForMe` |
+| `DeviceAgentUpdate` | `DeviceAgent` |
+| `DeviceListUpdate` | `DeviceList` |
 | `DisableLinkPreviewsUpdate` | `LinkPreviews` |
+| `DisappearingModeChanged` | `DisappearingMode` |
 | `Disconnected` | `Connection` |
 | `FavoriteStickerUpdate` | `FavoriteSticker` |
 | `FavoritesUpdate` | `Favorites` |
+| `FullHistorySyncOnDemandResponse` | `FullHistoryResponse` |
 | `GroupUpdate` | `Group` |
 | `HistorySync` | `HistorySync` |
+| `IdentityChange` | `IdentityChange` |
 | `IncomingCall` | `CallOffer`, `CallOfferNotice`, `CallAccept`, `CallReject`, `CallTerminate` |
 | `LabelAssociationUpdate` | `Labeled` |
 | `LabelEditUpdate` | `Label` |
+| `LabelSublistUpdate` | `LabelSublist` |
 | `LockChatUpdate` | `LockChat` |
 | `LoggedOut` | `GetStatusAsync` |
 | `MarkChatAsReadUpdate` | `MarkChatAsRead` |
@@ -188,10 +265,20 @@ Not yet: `create`, `create_subgroup`, `create_subgroup_with_options`, `deactivat
 | `Messages` | `Message` |
 | `MissedCall` | `CallOffer`, `CallTerminate` |
 | `MuteUpdate` | `Mute` |
+| `NewsletterLiveUpdate` | `NewsletterLive` |
+| `NoteEditUpdate` | `NoteEdit` |
+| `OfflineSyncCompleted` | `OfflineSyncCompleted` |
+| `OfflineSyncInterrupted` | `OfflineSyncInterrupted` |
+| `OfflineSyncPreview` | `OfflineSyncPreview` |
+| `OwnUsernameUpdate` | `OwnUsername` |
 | `PairError` | `PairAsync` |
+| `PairPasskeyConfirmation` | `PairPasskeyConfirmation` |
+| `PairPasskeyError` | `PairPasskeyError` |
+| `PairPasskeyRequest` | `PairPasskeyRequest` |
 | `PairSuccess` | `PairAsync` |
 | `PairingCode` | `PairWithPhoneAsync` |
 | `PairingCodeError` | `PairWithPhoneAsync` |
+| `PairingCodeRefresh` | `PairingCodeRefresh` |
 | `PairingQrCode` | `PairAsync` |
 | `PairingQrCodesExhausted` | `PairAsync` |
 | `PictureUpdate` | `Picture` |
@@ -202,57 +289,86 @@ Not yet: `create`, `create_subgroup`, `create_subgroup_with_options`, `deactivat
 | `ReachoutTimelockUpdate` | `Restriction` |
 | `Receipt` | `Receipt` |
 | `RemoveRecentStickerUpdate` | `ForgetSticker` |
+| `RetiredPushNameUpdate` | `RetiredPushName` |
 | `ScheduledMessagePosted` | `ScheduledPosted` |
 | `ScheduledMessageRevealed` | `ScheduledRevealed` |
+| `SelfPushNameUpdated` | `SelfPushName` |
 | `ServerAck` | `SendAsync` |
 | `StarUpdate` | `Star` |
+| `StatusPrivacyUpdate` | `StatusPrivacy` |
+| `StreamError` | `StreamError` |
 | `StreamReplaced` | `Replaced` |
 | `TemporaryBan` | `TemporaryBan` |
 | `UnarchiveChatsSettingUpdate` | `KeepArchived` |
 | `UndecryptableMessage` | `ViewOnce` |
 | `UserAboutUpdate` | `About` |
 | `UserStatusMuteUpdate` | `StatusMute` |
-
-Not yet: `CallLogHistory`, `CallLogSync`, `ChatAssignmentUpdate`, `ClientExpirationChanged`, `ClientOutdated`, `CompanionCodeRequest`, `ConnectFailure`, `ContactNumberChanged`, `ContactSyncRequested`, `ContactUpdated`, `DeviceAgentUpdate`, `DeviceListUpdate`, `DisappearingModeChanged`, `FullHistorySyncOnDemandResponse`, `IdentityChange`, `LabelSublistUpdate`, `NewsletterLiveUpdate`, `NoteEditUpdate`, `OfflineSyncCompleted`, `OfflineSyncInterrupted`, `OfflineSyncPreview`, `OwnUsernameUpdate`, `PairPasskeyConfirmation`, `PairPasskeyError`, `PairPasskeyRequest`, `PairingCodeRefresh`, `RetiredPushNameUpdate`, `SelfPushNameUpdated`, `StatusPrivacyUpdate`, `StreamError`, `UsernameDelete`, `UsernameSet`.
+| `UsernameDelete` | `UsernameDelete` |
+| `UsernameSet` | `UsernameSet` |
 
 Left out: `DecryptedPayload`, `DirtyState`, `EncDecryptFailed`, `MexNotification`, `Notification`, `RawNode`, `SentFrame`.
 
-## Events (0/3)
-
-Not yet: `create`, `respond`, `respond_raw`.
-
-## Groups (24/49)
+## Events (3/3)
 
 | whatsapp-rust | .NET |
 | --- | --- |
+| `create` | `CreateEventAsync` |
+| `respond` | `RespondToEventAsync` |
+| `respond_raw` | `RespondToEventAsync` |
+
+## Groups (45/45)
+
+| whatsapp-rust | .NET |
+| --- | --- |
+| `acknowledge` | `AcknowledgeGroupAsync` |
 | `add_participants` | `ChangeParticipantsAsync` |
+| `add_participants_with_history` | `AddParticipantsWithHistoryAsync` |
 | `approve_membership_requests` | `AnswerMembershipRequestsAsync` |
+| `cancel_membership_requests` | `CancelMembershipRequestsAsync` |
 | `create_group` | `CreateGroupAsync` |
 | `demote_participants` | `ChangeParticipantsAsync` |
 | `fetch_metadata` | `GetGroupAsync` |
+| `fetch_metadata_batch` | `GetGroupsMetadataBatchAsync` |
+| `fetch_overviews` | `GetGroupOverviewsAsync` |
 | `get_invite_info` | `GetInvitedGroupAsync` |
 | `get_invite_link` | `GetInviteLinkAsync`, `ResetInviteLinkAsync` |
 | `get_membership_requests` | `GetMembershipRequestsAsync` |
+| `get_profile_pictures` | `GetGroupPicturesAsync` |
+| `get_reported_messages` | `GetReportedGroupMessagesAsync` |
 | `join_with_invite_code` | `JoinGroupAsync` |
+| `join_with_invite_v4` | `JoinGroupV4Async` |
 | `leave` | `LeaveGroupAsync` |
 | `list_participating` | `GetGroupsAsync` |
 | `promote_participants` | `ChangeParticipantsAsync` |
 | `reject_membership_requests` | `AnswerMembershipRequestsAsync` |
 | `remove_participants` | `ChangeParticipantsAsync` |
+| `remove_participants_including_linked_groups` | `RemoveParticipantsIncludingLinkedAsync` |
 | `remove_profile_picture` | `RemoveGroupPictureAsync` |
+| `report_messages_to_admins` | `ReportGroupMessagesAsync` |
 | `resolve_participant_addresses` | `GetGroupAsync` |
+| `revoke_request_code` | `RevokeMembershipRequestCodeAsync` |
+| `routing_info` | `GetGroupRoutingInfoAsync` |
+| `set_allow_admin_reports` | `ChangeGroupAsync` |
 | `set_announce` | `ChangeGroupAsync` |
 | `set_description` | `ChangeGroupAsync` |
 | `set_ephemeral` | `ChangeGroupAsync` |
+| `set_group_history` | `ChangeGroupAsync` |
+| `set_limit_sharing` | `ChangeGroupAsync` |
 | `set_locked` | `ChangeGroupAsync` |
 | `set_member_add_mode` | `ChangeGroupAsync` |
+| `set_member_link_mode` | `ChangeGroupAsync` |
+| `set_member_share_history_mode` | `ChangeGroupAsync` |
 | `set_membership_approval` | `ChangeGroupAsync` |
+| `set_no_frequently_forwarded` | `ChangeGroupAsync` |
 | `set_profile_picture` | `SetGroupPictureAsync` |
 | `set_subject` | `ChangeGroupAsync` |
+| `share_group_history_with_members` | `ShareGroupHistoryWithMembersAsync` |
+| `update_member_label` | `UpdateGroupMemberLabelAsync` |
+| `update_member_label_with_id` | `UpdateGroupMemberLabelAsync` |
 
-Not yet: `acknowledge`, `add_participants_with_history`, `cancel_membership_requests`, `deliver_prepared_history_share`, `fetch_metadata_batch`, `fetch_overviews`, `get_profile_pictures`, `get_reported_messages`, `join_with_invite_v4`, `prepare_group_history_share`, `prepare_group_history_share_to_members`, `remove_participants_including_linked_groups`, `report_messages_to_admins`, `retry_group_history`, `revoke_request_code`, `routing_info`, `set_allow_admin_reports`, `set_group_history`, `set_limit_sharing`, `set_member_link_mode`, `set_member_share_history_mode`, `set_no_frequently_forwarded`, `share_group_history_with_members`, `update_member_label`, `update_member_label_with_id`.
+Left out: `deliver_prepared_history_share`, `prepare_group_history_share`, `prepare_group_history_share_to_members`, `retry_group_history`.
 
-## Labels (7/11)
+## Labels (10/10)
 
 | whatsapp-rust | .NET |
 | --- | --- |
@@ -260,39 +376,66 @@ Not yet: `acknowledge`, `add_participants_with_history`, `cancel_membership_requ
 | `add_message_label` | `SetLabelAsync` |
 | `create_label` | `SaveLabelAsync` |
 | `delete_label` | `DeleteLabelAsync` |
+| `rebuild` | `RebuildLabelsAsync` |
 | `remove_chat_label` | `SetLabelAsync` |
 | `remove_message_label` | `SetLabelAsync` |
 | `view` | `GetLabelsAsync` |
+| `view_all` | `GetAllLabelsAsync` |
+| `write_label` | `WriteLabelAsync` |
 
-Not yet: `guard`, `rebuild`, `view_all`, `write_label`.
+Left out: `guard`.
 
-## MediaReupload (1/2)
+## MediaReupload (2/2)
 
 | whatsapp-rust | .NET |
 | --- | --- |
 | `request` | `RequestMediaAsync` |
+| `request_many` | `RequestMediaManyAsync` |
 
-Not yet: `request_many`.
-
-## Mex (2/3)
+## Mex (3/3)
 
 | whatsapp-rust | .NET |
 | --- | --- |
 | `fetch_new_chat_message_capping_info` | `GetNewChatLimitAsync` |
 | `fetch_reachout_timelock` | `GetRestrictionAsync` |
-
-Not yet: `get_username`.
+| `get_username` | `GetOwnUsernameAsync` |
 
 Left out: `execute`.
 
-## Newsletter (2/30)
+## Newsletter (30/30)
 
 | whatsapp-rust | .NET |
 | --- | --- |
+| `change_owner` | `ChangeNewsletterOwnerAsync` |
+| `create` | `CreateNewsletterAsync` |
+| `delete` | `DeleteNewsletterAsync` |
+| `demote_admin` | `DemoteNewsletterAdminAsync` |
+| `edit_message` | `EditNewsletterMessageAsync` |
+| `edit_message_raw` | `EditNewsletterMessageAsync` |
 | `get_admin_capabilities` | `GetNewsletterAdminCapabilitiesAsync` |
+| `get_admin_info` | `GetNewsletterAdminInfoAsync` |
+| `get_followers` | `GetNewsletterFollowersAsync` |
+| `get_messages` | `GetNewsletterMessagesAsync` |
+| `get_metadata` | `GetNewsletterMetadataAsync` |
+| `get_metadata_by_invite` | `GetNewsletterMetadataByInviteAsync` |
+| `get_my_addons` | `GetNewsletterMyAddOnsAsync` |
+| `join` | `JoinNewsletterAsync` |
+| `leave` | `LeaveNewsletterAsync` |
 | `list_admin_capabilities` | `ListNewsletterAdminCapabilitiesAsync` |
-
-Not yet: `change_owner`, `create`, `delete`, `demote_admin`, `edit_message`, `edit_message_raw`, `get_admin_info`, `get_followers`, `get_messages`, `get_metadata`, `get_metadata_by_invite`, `get_my_addons`, `join`, `leave`, `list_subscribed`, `remove_picture`, `revoke_message`, `revoke_message_raw`, `send_poll`, `send_poll_vote`, `send_poll_vote_raw`, `send_reaction`, `send_reaction_raw`, `set_admin_mute`, `set_follower_mute`, `set_picture`, `subscribe_live_updates`, `update`.
+| `list_subscribed` | `ListSubscribedNewslettersAsync` |
+| `remove_picture` | `RemoveNewsletterPictureAsync` |
+| `revoke_message` | `RevokeNewsletterMessageAsync` |
+| `revoke_message_raw` | `RevokeNewsletterMessageAsync` |
+| `send_poll` | `SendNewsletterPollAsync` |
+| `send_poll_vote` | `SendNewsletterPollVoteAsync` |
+| `send_poll_vote_raw` | `SendNewsletterPollVoteAsync` |
+| `send_reaction` | `SendNewsletterReactionAsync` |
+| `send_reaction_raw` | `SendNewsletterReactionAsync` |
+| `set_admin_mute` | `SetNewsletterAdminMuteAsync` |
+| `set_follower_mute` | `SetNewsletterFollowerMuteAsync` |
+| `set_picture` | `SetNewsletterPictureAsync` |
+| `subscribe_live_updates` | `SubscribeNewsletterLiveUpdatesAsync` |
+| `update` | `UpdateNewsletterAsync` |
 
 ## Pictures (1/1)
 
@@ -367,14 +510,27 @@ Left out: `assert_sessions`, `create_participant_nodes`, `decrypt_group_message`
 
 Left out: `get`, `get_all_jids`, `issue_tokens`, `prune_expired`.
 
-## Voip (5/20)
+## Voip (20/20)
 
 | whatsapp-rust | .NET |
 | --- | --- |
 | `accept` | `AnswerCallAsync` |
+| `accept_group_invite` | `AcceptGroupCallInviteAsync` |
+| `admit_waiting_user` | `AdmitWaitingRoomUserAsync` |
+| `announce_muted` | `AnnounceCallMutedAsync` |
 | `call` | `PlaceCallAsync` |
+| `call_link` | `ConnectCallLinkAsync` |
 | `create_call_link` | `CreateCallLinkAsync` |
+| `deny_waiting_user` | `DenyWaitingRoomUserAsync` |
+| `group_call` | `PlaceGroupCallAsync` |
+| `group_call_by_id` | `PlaceGroupBoundCallAsync` |
+| `join_call_link` | `JoinCallLinkAsync` |
+| `preaccept_group_invite` | `PreacceptGroupCallInviteAsync` |
+| `preview_call_link` | `PreviewCallLinkAsync` |
 | `reject` | `RejectCallAsync` |
 | `reject_call` | `RejectCallAsync` |
-
-Not yet: `accept_group_invite`, `admit_waiting_user`, `announce_muted`, `call_link`, `deny_waiting_user`, `group_call`, `group_call_by_id`, `join_call_link`, `preaccept_group_invite`, `preview_call_link`, `set_approval_required`, `set_hand_raised`, `set_screen_share`, `terminate`, `waiting_room_heartbeat`.
+| `set_approval_required` | `SetCallApprovalRequiredAsync` |
+| `set_hand_raised` | `SetCallHandRaisedAsync` |
+| `set_screen_share` | `SetCallScreenShareAsync` |
+| `terminate` | `TerminateCallAsync` |
+| `waiting_room_heartbeat` | `SendWaitingRoomHeartbeatAsync` |

@@ -75,10 +75,8 @@ impl Shared {
     fn follow_call(&self, call: &IncomingCall) {
         let id = call.action.call_id();
         match &call.action {
-            // A group call is answered on the phone, and one that ended before arriving no longer rings.
-            CallAction::Offer { group_jid: None, .. }
-                if call.group.is_none() && !call.offline && !call.offer_state.is_ended() =>
-            {
+            // Retain direct and group offers that are still ringing; ended/offline offers are ignored.
+            CallAction::Offer { .. } if !call.offline && !call.offer_state.is_ended() => {
                 self.offers().insert(id.to_owned(), Box::new(call.clone()));
             }
             CallAction::Accept { .. } | CallAction::Reject { .. } | CallAction::Terminate { .. } => {
@@ -335,6 +333,11 @@ impl Session {
     /// The offer of a call that still rings. It is taken: a call is answered once.
     pub fn take_offer(&self, id: &str) -> Option<Box<IncomingCall>> {
         self.shared.offers().remove(id)
+    }
+
+    /// Reads a ringing offer without consuming it (for pre-accepting a group call invite).
+    pub fn peek_offer(&self, id: &str) -> Option<Box<IncomingCall>> {
+        self.shared.offers().get(id).cloned()
     }
 
     pub fn call_signals(&self) -> broadcast::Receiver<(String, Heard)> {

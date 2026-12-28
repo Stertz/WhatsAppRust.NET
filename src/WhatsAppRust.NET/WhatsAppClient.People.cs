@@ -141,6 +141,16 @@ public sealed partial class WhatsAppClient
     public Task SetPrivacyAsync(string category, string value, CancellationToken cancellationToken = default) =>
         DoAsync(HttpMethod.Put, "v1/privacy", Json(new(category, value), WireJson.Default.PrivacyRequest), cancellationToken);
 
+    /// <summary>Updates the disallowed list (contact exceptions) for a privacy category and returns the new dhash.</summary>
+    public Task<DisallowedListResult> SetPrivacyDisallowedListAsync(string category, string dhash, IReadOnlyList<DisallowedListUserEntry> users, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(category);
+        ArgumentNullException.ThrowIfNull(dhash);
+        ArgumentNullException.ThrowIfNull(users);
+        return ReadAsync(HttpMethod.Put, "v1/privacy/disallowed",
+            Json(new(category, dhash, users), WireJson.Default.DisallowedListRequest), WireJson.Default.DisallowedListResult, cancellationToken);
+    }
+
     public Task<BlockedPerson[]> GetBlockedAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(HttpMethod.Get, "v1/blocked", null, WireJson.Default.BlockedPersonArray, cancellationToken);
 

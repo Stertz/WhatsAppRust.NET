@@ -287,31 +287,162 @@ public sealed partial class WhatsAppClient
 
     /// <summary>Tells who wrote them that messages were read.</summary>
     /// <param name="sender">Who wrote them; needed in a group.</param>
-    public Task MarkReadAsync(string chat, IReadOnlyList<string> ids, string? sender = null, CancellationToken cancellationToken = default)
+    public Task MarkReadAsync(string chat, IReadOnlyList<string> ids, string? sender = null, CancellationToken cancellationToken = default) =>
+        MarkReadAsync(chat, ids, sender, (ReceiptVisibility?)null, cancellationToken);
+
+    /// <summary>Tells who wrote them that messages were read, with explicit receipt visibility.</summary>
+    public Task MarkReadAsync(string chat, IReadOnlyList<string> ids, string? sender, ReceiptVisibility visibility, CancellationToken cancellationToken = default) =>
+        MarkReadAsync(chat, ids, sender, (ReceiptVisibility?)visibility, cancellationToken);
+
+    private Task MarkReadAsync(string chat, IReadOnlyList<string> ids, string? sender, ReceiptVisibility? visibility, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(chat);
         ArgumentNullException.ThrowIfNull(ids);
-        return DoAsync(HttpMethod.Post, "v1/messages/read", Json(new(chat, sender ?? "", ids), WireJson.Default.ReadRequest), cancellationToken);
+        return DoAsync(HttpMethod.Post, "v1/messages/read", Json(new(chat, sender ?? "", ids, visibility), WireJson.Default.ReadRequest), cancellationToken);
     }
 
     /// <summary>Tells who sent them that voice messages were heard.</summary>
     /// <param name="sender">Who sent them; needed in a group.</param>
-    public Task MarkPlayedAsync(string chat, IReadOnlyList<string> ids, string? sender = null, CancellationToken cancellationToken = default)
+    public Task MarkPlayedAsync(string chat, IReadOnlyList<string> ids, string? sender = null, CancellationToken cancellationToken = default) =>
+        MarkPlayedAsync(chat, ids, sender, (ReceiptVisibility?)null, cancellationToken);
+
+    /// <summary>Tells who sent them that voice messages were heard, with explicit receipt visibility.</summary>
+    public Task MarkPlayedAsync(string chat, IReadOnlyList<string> ids, string? sender, ReceiptVisibility visibility, CancellationToken cancellationToken = default) =>
+        MarkPlayedAsync(chat, ids, sender, (ReceiptVisibility?)visibility, cancellationToken);
+
+    private Task MarkPlayedAsync(string chat, IReadOnlyList<string> ids, string? sender, ReceiptVisibility? visibility, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(chat);
         ArgumentNullException.ThrowIfNull(ids);
-        return DoAsync(HttpMethod.Post, "v1/messages/played", Json(new(chat, sender ?? "", ids), WireJson.Default.ReadRequest), cancellationToken);
+        return DoAsync(HttpMethod.Post, "v1/messages/played", Json(new(chat, sender ?? "", ids, visibility), WireJson.Default.ReadRequest), cancellationToken);
     }
 
     public Task<string> GenerateMessageIdAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(HttpMethod.Post, "v1/messages/generate-id", null, WireJson.Default.String, cancellationToken);
 
     /// <summary>Asks the phone for messages before the oldest one known. They come later, as a HistorySync event.</summary>
-    public Task RequestHistoryAsync(MessageReference oldest, DateTimeOffset sentAt, int count = 50, CancellationToken cancellationToken = default)
+    public Task RequestHistoryAsync(MessageReference oldest, DateTimeOffset sentAt, int count = 50, CancellationToken cancellationToken = default) =>
+        RequestHistoryAsync(oldest, sentAt, count, null, cancellationToken);
+
+    /// <summary>Asks the phone for messages before the oldest one known, using a caller-supplied request ID.</summary>
+    public Task RequestHistoryAsync(MessageReference oldest, DateTimeOffset sentAt, int count, string? requestId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(oldest);
         return DoAsync(HttpMethod.Post, "v1/history/request",
-            Json(new(oldest.Chat, oldest.Id, oldest.IsFromMe, sentAt, count), WireJson.Default.HistoryRequest), cancellationToken);
+            Json(new(oldest.Chat, oldest.Id, oldest.IsFromMe, sentAt, count, requestId), WireJson.Default.HistoryRequest), cancellationToken);
+    }
+
+    /// <summary>Requests a full history sync from the primary device and returns the request ID.</summary>
+    public Task<FullHistorySyncResult> RequestFullHistorySyncAsync(ulong? fromTimestamp = null, uint? durationDays = null, string? requestId = null, CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Post, "v1/history/full-sync",
+            Json(new(fromTimestamp, durationDays, requestId), WireJson.Default.FullHistorySyncRequest),
+            WireJson.Default.FullHistorySyncResult, cancellationToken);
+
+    /// <summary>Sends a text comment under a Community Announcement Group post and returns the sent message ID.</summary>
+    public async Task<string> SendCommentTextAsync(MessageReference parent, string text, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        var res = await ReadAsync(HttpMethod.Post, "v1/comments/text",
+            Json(new(parent.Chat, parent.Id, parent.IsFromMe, parent.Sender, text), WireJson.Default.CommentTextRequest),
+            WireJson.Default.MessageIdResult, cancellationToken).ConfigureAwait(false);
+        return res.Id;
+    }
+
+    /// <summary>Sends a raw protobuf comment under a Community Announcement Group post and returns the sent message ID.</summary>
+    public async Task<string> SendCommentAsync(MessageReference parent, Message body, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(body);
+        var res = await ReadAsync(HttpMethod.Post, "v1/comments/raw",
+            Json(new(parent.Chat, parent.Id, parent.IsFromMe, parent.Sender, body.ToByteArray()), WireJson.Default.CommentRawRequest),
+            WireJson.Default.MessageIdResult, cancellationToken).ConfigureAwait(false);
+        return res.Id;
+    }
+
+    /// <summary>Creates an end-to-end encrypted WhatsApp event message in a chat.</summary>
+    public Task<CreatedEvent> CreateEventAsync(string chat, string name, string? description = null, long? startTime = null,
+        long? endTime = null, string? joinLink = null, bool? isScheduledCall = null, bool? extraGuestsAllowed = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(chat);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return ReadAsync(HttpMethod.Post, "v1/events/create",
+            Json(new(chat, name, description, startTime, endTime, joinLink, isScheduledCall, extraGuestsAllowed), WireJson.Default.CreateEventRequest),
+            WireJson.Default.CreatedEvent, cancellationToken);
+    }
+
+    /// <summary>Responds (RSVPs) to an encrypted WhatsApp event message and returns the sent message ID.</summary>
+    public async Task<string> RespondToEventAsync(string chat, string eventId, byte[] secret, EventResponse response,
+        string? creatorJid = null, int? extraGuestCount = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(chat);
+        ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
+        ArgumentNullException.ThrowIfNull(secret);
+        var res = await ReadAsync(HttpMethod.Post, "v1/events/respond",
+            Json(new(chat, eventId, creatorJid, secret, response, extraGuestCount), WireJson.Default.RespondEventRequest),
+            WireJson.Default.MessageIdResult, cancellationToken).ConfigureAwait(false);
+        return res.Id;
+    }
+
+    /// <summary>Edits a message using encrypted edit semantics with its message secret and returns the sent message ID.</summary>
+    public async Task<string> EditEncryptedMessageAsync(string recipient, string originalId, byte[] secret, Message newContent, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(recipient);
+        ArgumentException.ThrowIfNullOrWhiteSpace(originalId);
+        ArgumentNullException.ThrowIfNull(secret);
+        ArgumentNullException.ThrowIfNull(newContent);
+        var res = await ReadAsync(HttpMethod.Post, "v1/messages/edit-encrypted",
+            Json(new(recipient, originalId, secret, newContent.ToByteArray()), WireJson.Default.EditEncryptedRequest),
+            WireJson.Default.MessageIdResult, cancellationToken).ConfigureAwait(false);
+        return res.Id;
+    }
+
+    /// <summary>Keeps or unkeeps a disappearing message in chat and returns the sent message ID.</summary>
+    public async Task<string> KeepMessageAsync(MessageReference target, bool keep, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var res = await ReadAsync(HttpMethod.Post, "v1/messages/keep",
+            Json(new(target.Chat, target.Id, target.IsFromMe, target.Sender, keep), WireJson.Default.KeepMessageRequest),
+            WireJson.Default.MessageIdResult, cancellationToken).ConfigureAwait(false);
+        return res.Id;
+    }
+
+    /// <summary>Generates a rich link preview through the primary phone.</summary>
+    public Task<LinkPreview> GenerateLinkPreviewAsync(string url, LinkPreviewOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(url);
+        return ReadAsync(HttpMethod.Post, "v1/link-preview/generate",
+            Json(new(url, options?.TimeoutSeconds, options?.IncludeHqThumbnail, options?.MinimalFallback), WireJson.Default.GeneratePreviewRequest),
+            WireJson.Default.LinkPreview, cancellationToken);
+    }
+
+    /// <summary>Sends a text message with an automatically generated link preview and returns the sent message ID.</summary>
+    public async Task<string> SendTextWithLinkPreviewAsync(string recipient, string text, LinkPreviewOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(recipient);
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        var res = await ReadAsync(HttpMethod.Post, "v1/messages/text-with-preview",
+            Json(new(recipient, text, options?.TimeoutSeconds, options?.IncludeHqThumbnail, options?.MinimalFallback), WireJson.Default.TextWithPreviewRequest),
+            WireJson.Default.MessageIdResult, cancellationToken).ConfigureAwait(false);
+        return res.Id;
+    }
+
+    /// <summary>Fetches a first-party WhatsApp sticker pack from the CDN.</summary>
+    public Task<StickerPack> FetchStickerPackAsync(string packId, string locale = "en", CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packId);
+        return ReadAsync(HttpMethod.Get,
+            $"v1/stickers/pack?packId={Uri.EscapeDataString(packId)}&locale={Uri.EscapeDataString(locale)}",
+            null, WireJson.Default.StickerPack, cancellationToken);
+    }
+
+    /// <summary>Reports a message as spam to WhatsApp.</summary>
+    public Task<SpamReportResult> SendSpamReportAsync(SpamReportRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ReadAsync(HttpMethod.Post, "v1/reports/spam",
+            Json(request, WireJson.Default.SpamReportRequest), WireJson.Default.SpamReportResult, cancellationToken);
     }
 
     /// <summary>Who a status update would reach now, by the privacy of the account.</summary>

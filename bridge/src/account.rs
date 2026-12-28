@@ -18,6 +18,7 @@ use whatsapp_rust::{MessageId, MessageSecret, PollError};
 
 use crate::api::{
     Answer, One, Read, Refusal, Shared, answer, bytes, connected, creator_or_self, done, failed, invalid, jid, jids,
+    parse_visibility,
 };
 use crate::events;
 use crate::session::Session;
@@ -51,8 +52,6 @@ pub fn routes() -> Router<Arc<Session>> {
         .route("/v1/labels", get(labels).put(save_label).delete(delete_label))
         .route("/v1/labels/use", put(use_label))
         .route("/v1/quick-replies", put(save_reply).delete(delete_reply))
-        .route("/v1/newsletters/capabilities", get(newsletter_capabilities))
-        .route("/v1/newsletters/capabilities/all", get(all_newsletter_capabilities))
 }
 
 /// The ids and the name of the account, known without asking WhatsApp.
@@ -171,9 +170,10 @@ async fn unfollow(State(session): Shared, Json(asked): Json<One>) -> Answer {
 
 async fn played(State(session): Shared, Json(asked): Json<Read>) -> Answer {
     let (chat, sender) = asked.checked()?;
+    let visibility = parse_visibility(asked.visibility.as_deref())?;
     connected(&session)?;
     let ids: Vec<&str> = asked.ids.iter().map(String::as_str).collect();
-    session.client.mark_as_played(&chat, sender.as_ref(), &ids).await.map_err(failed)?;
+    session.client.mark_as_played_with_visibility(&chat, sender.as_ref(), &ids, visibility).await.map_err(failed)?;
     done()
 }
 
@@ -290,9 +290,11 @@ async fn business(State(session): Shared, Query(asked): Query<One>) -> Answer {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Page {
     jid: String,
     after: Option<String>,
+    visitor_token: Option<String>,
 }
 
 async fn catalog(State(session): Shared, Query(asked): Query<Page>) -> Answer {
@@ -302,7 +304,11 @@ async fn catalog(State(session): Shared, Query(asked): Query<Page>) -> Answer {
     if let Some(after) = asked.after {
         options = options.with_after(after);
     }
-    let found = session.client.business().get_catalog(&person, &options).await.map_err(failed)?;
+    let mut biz = session.client.business();
+    if let Some(token) = asked.visitor_token.as_deref() {
+        biz = biz.with_catalog_visitor_token(token);
+    }
+    let found = biz.get_catalog(&person, &options).await.map_err(failed)?;
     answer(json!({ "products": found.products.iter().map(product).collect::<Vec<_>>(), "after": found.after_cursor }))
 }
 
@@ -586,28 +592,4 @@ async fn find_by_username(State(session): Shared, Json(asked): Json<UsernameQuer
         })),
         _ => answer(json!({ "status": "notFound" })),
     }
-}
-
-async fn newsletter_capabilities(State(session): Shared, Query(asked): Query<One>) -> Answer {
-    let newsletter = jid(&asked.jid)?;
-    if !newsletter.is_newsletter() {
-        return Err(invalid("Provide a newsletter."));
-    }
-    connected(&session)?;
-    let mut caps: Vec<String> =
-        session.client.newsletter().get_admin_capabilities(&newsletter).await.map_err(failed)?.into_iter().collect();
-    caps.sort();
-    answer(caps)
-}
-
-async fn all_newsletter_capabilities(State(session): Shared) -> Answer {
-    connected(&session)?;
-    let found = session.client.newsletter().list_admin_capabilities().await.map_err(failed)?;
-    let mut entries = serde_json::Map::new();
-    for (jid, caps) in found {
-        let mut caps: Vec<String> = caps.into_iter().collect();
-        caps.sort();
-        entries.insert(jid.to_string(), json!(caps));
-    }
-    answer(entries)
 }

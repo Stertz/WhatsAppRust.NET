@@ -28,7 +28,9 @@ public sealed record WhatsAppEvent(string Type, JsonElement Data)
     public ChatPresence? GetChatPresence() => Type == "ChatPresence" ? Data.Deserialize(WireJson.Default.ChatPresence) : null;
 
     /// <summary>CallOffer when it starts to ring, CallAccept, CallReject and CallTerminate for what comes after.</summary>
-    public CallSignal? GetCall() => Type.StartsWith("Call", StringComparison.Ordinal) ? Data.Deserialize(WireJson.Default.CallSignal) : null;
+    public CallSignal? GetCall() => Type is "CallOffer" or "CallOfferNotice" or "CallAccept" or "CallReject" or "CallTerminate"
+        ? Data.Deserialize(WireJson.Default.CallSignal)
+        : null;
 
     /// <summary>The answer to <see cref="WhatsAppClient.RequestMediaAsync"/>.</summary>
     public MediaRetry? GetMediaRetry() => Type == "MediaRetry" ? Data.Deserialize(WireJson.Default.MediaRetry) : null;

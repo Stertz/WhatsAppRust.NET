@@ -23,7 +23,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = "0.1"
 # Pinned to a commit: the library changes its API between releases. scripts/update-upstream.sh raises it.
-whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "ad931556f7cda0a263401807dd7f00a6fbddd7a1", features = ["voip"] }
+whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "ad931556f7cda0a263401807dd7f00a6fbddd7a1", features = ["voip", "passkey"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
