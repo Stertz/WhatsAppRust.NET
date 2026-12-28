@@ -32,6 +32,7 @@
 {"data":{"Disabled":true,"Timestamp":"2025-12-23T14:26:40.000Z"},"type":"LinkPreviews"}
 {"data":{"Keep":true,"Timestamp":"2025-12-23T14:26:40.000Z"},"type":"KeepArchived"}
 {"data":{"CallCreator":"77@lid","CallCreatorAlt":"1555550100000@s.whatsapp.net","CallID":"C1","From":"77@lid","GroupJID":"","Media":"video","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"CallOffer"}
+{"data":{"CallCreator":"77@lid","CallCreatorAlt":"1555550100000@s.whatsapp.net","CallID":"C4","From":"77@lid","GroupJID":"444@g.us","IsLightweight":true,"Media":"audio","SilenceReason":"vc_init","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"CallOffer"}
 {"data":{"CallCreator":"77@lid","CallID":"C1","From":"77@lid","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"CallTerminate"}
 {"data":{"CallCreator":"1555550100000@s.whatsapp.net","CallID":"C2","From":"1555550100000@s.whatsapp.net","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"CallOffer"}
 {"data":{"CallCreator":"1555550100000@s.whatsapp.net","CallID":"C2","From":"1555550100000@s.whatsapp.net","Timestamp":"2025-12-23T14:26:40.000Z"},"type":"CallTerminate"}

@@ -702,11 +702,20 @@ fn calls(call: &IncomingCall) -> Vec<Signal> {
         "Timestamp": moment(call.timestamp.unwrap_or_else(time::now_utc)),
     });
     let more = match &call.action {
-        CallAction::Offer { caller_pn, is_video, group_jid, .. } => json!({
-            "CallCreatorAlt": text(caller_pn.as_ref()),
-            "Media": if *is_video { "video" } else { "audio" },
-            "GroupJID": text(group_jid.as_ref()),
-        }),
+        CallAction::Offer { caller_pn, is_video, group_jid, .. } => {
+            let mut offer = json!({
+                "CallCreatorAlt": text(caller_pn.as_ref()),
+                "Media": if *is_video { "video" } else { "audio" },
+                "GroupJID": text(group_jid.as_ref()),
+            });
+            if call.is_lightweight {
+                offer = with(offer, json!({ "IsLightweight": true }));
+                if let Some(reason) = &call.silence_reason {
+                    offer = with(offer, json!({ "SilenceReason": reason }));
+                }
+            }
+            offer
+        }
         CallAction::OfferNotice { is_video, is_group, .. } => json!({
             "Media": if *is_video { "video" } else { "audio" },
             "Type": if *is_group { "group" } else { "" },
@@ -1106,6 +1115,27 @@ mod tests {
                 audio: vec![],
                 group_jid: None,
             }),
+            Event::IncomingCall(Box::new(
+                IncomingCall::builder()
+                    .from(creator.clone())
+                    .stanza_id("S2".into())
+                    .timestamp(at())
+                    .offline(false)
+                    .is_lightweight(true)
+                    .silence_reason("vc_init".into())
+                    .action(CallAction::Offer {
+                        call_id: "C4".into(),
+                        call_creator: creator.clone(),
+                        caller_pn: Some(jid(PHONE)),
+                        caller_country_code: None,
+                        device_class: None,
+                        joinable: true,
+                        is_video: false,
+                        audio: vec![],
+                        group_jid: Some(jid(GROUP)),
+                    })
+                    .build(),
+            )),
             call(CallAction::Terminate {
                 call_id: id.clone(),
                 call_creator: creator.clone(),

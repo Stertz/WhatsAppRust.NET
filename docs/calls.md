@@ -1,6 +1,6 @@
 # Calls
 
-`PlaceCallAsync` and `AnswerCallAsync` give a WebSocket that is the call: closing it hangs up. A session has one call at a time, with one person.
+`PlaceCallAsync`, `AnswerCallAsync`, `ConnectCallLinkAsync`, `PlaceGroupCallAsync`, `PlaceGroupBoundCallAsync`, `StartVoiceChatAsync` and `JoinVoiceChatAsync` give a WebSocket that is the call: closing it hangs up. A session has one call at a time.
 
 **Text messages are JSON.**
 
@@ -9,6 +9,10 @@
 | `{"type":"mute","on":true}` | Mutes or not. Keep sending sound, even muted |
 | `{"type":"video","on":true}` | Asks to show the camera, or stops it |
 | `{"type":"keyframe"}` | Asks for a picture a decoder can start on |
+| `{"type":"invite","jid":"..."}` | Invites a participant into a live group call |
+| `{"type":"ring","jid":"..."}` | Rings a disconnected participant already in the call roster |
+| `{"type":"wave","jid":"..."}` | Sends a silent wave to a member in a group voice chat |
+| `{"type":"waveAll"}` | Sends a silent wave to the whole group in a voice chat |
 | `{"type":"hangUp"}` | Ends the call |
 
 | You receive | |

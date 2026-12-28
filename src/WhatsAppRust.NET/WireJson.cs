@@ -172,6 +172,7 @@ internal sealed record SessionOptionsRequest(bool? ForceActiveDeliveryReceipts, 
 [JsonSerializable(typeof(JoinCallLinkRequest))]
 [JsonSerializable(typeof(CallLinkPreview))]
 [JsonSerializable(typeof(CallLinkJoin))]
+[JsonSerializable(typeof(GroupCallLobby))]
 [JsonSerializable(typeof(ScheduleRequest))]
 [JsonSerializable(typeof(Scheduled))]
 [JsonSerializable(typeof(CancelScheduledRequest))]
