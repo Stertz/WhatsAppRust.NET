@@ -37,11 +37,28 @@ public sealed record Picture(string Id, string Url);
 /// <summary>Whether the number uses WhatsApp Business; null when WhatsApp does not say.</summary>
 public sealed record Account([property: JsonPropertyName("business")] bool? IsBusiness);
 
-public sealed record BlockedPerson(string Jid, [property: JsonPropertyName("phoneNumber")] string? PhoneJid);
+/// <summary>Someone the account blocked: WhatsApp names them by the private id, and the number is there when the session knows it.</summary>
+public sealed record BlockedPerson(string Jid, [property: JsonPropertyName("phoneNumber")] string? PhoneJid, string? Username = null,
+    DateTimeOffset? BlockedAt = null);
 
 public enum TypingState { Typing, Recording, Paused }
 
-public sealed record Group(string Jid, string Name, string? Topic, GroupParticipant[] Participants);
+public sealed record Group(string Jid, string Name, string? Topic, GroupParticipant[] Participants)
+{
+    public bool OnlyAdminsSend { get; init; }
+
+    /// <summary>Only admins change the name, the picture and the description.</summary>
+    public bool OnlyAdminsEdit { get; init; }
+
+    /// <summary>Null when WhatsApp does not say.</summary>
+    public bool? OnlyAdminsAdd { get; init; }
+
+    /// <summary>Who enters by the link waits for an admin.</summary>
+    public bool AdminsApprove { get; init; }
+
+    /// <summary>Messages disappear after this long; zero is never.</summary>
+    public uint DisappearingSeconds { get; init; }
+}
 
 public sealed record GroupParticipant(string Jid, [property: JsonPropertyName("phoneNumber")] string? PhoneJid, bool IsAdmin, bool IsSuperAdmin);
 

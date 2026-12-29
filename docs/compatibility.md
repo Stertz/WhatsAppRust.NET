@@ -300,7 +300,7 @@ Left out: `ab_prop_enabled`, `ab_prop_str`, `ab_props_fetch_enabled`, `acknowled
 | `StreamReplaced` | `Replaced` |
 | `TemporaryBan` | `TemporaryBan` |
 | `UnarchiveChatsSettingUpdate` | `KeepArchived` |
-| `UndecryptableMessage` | `ViewOnce` |
+| `UndecryptableMessage` | `ViewOnce`, `Undecryptable` |
 | `UserAboutUpdate` | `About` |
 | `UserStatusMuteUpdate` | `StatusMute` |
 | `UsernameDelete` | `UsernameDelete` |

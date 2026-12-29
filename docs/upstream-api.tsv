@@ -321,7 +321,7 @@ Event::StreamError	complete	StreamError
 Event::StreamReplaced	complete	Replaced
 Event::TemporaryBan	complete	TemporaryBan
 Event::UnarchiveChatsSettingUpdate	complete	KeepArchived
-Event::UndecryptableMessage	complete	ViewOnce
+Event::UndecryptableMessage	complete	ViewOnce; Undecryptable
 Event::UserAboutUpdate	complete	About
 Event::UserStatusMuteUpdate	complete	StatusMute
 Event::UsernameDelete	complete	UsernameDelete
