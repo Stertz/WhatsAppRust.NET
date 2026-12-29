@@ -33,9 +33,9 @@ use whatsapp_rust::wacore_binary::JidExt as _;
 use whatsapp_rust::waproto::protobuf::Message as _;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
-    ClientError, ErrorChainExt, GroupCreateOptions, GroupParticipantOptions, IqError, Jid, MessageId, MessageRef,
-    MessageSecret, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, ReceiptVisibility, SendError,
-    SendOptions, SendRequest, SendResult, StanzaId, StatusPrivacySetting, StatusSendOptions, UploadOptions,
+    ClientError, ErrorChainExt, GroupCreateOptions, GroupParticipantOptions, IqError, Jid, MemberAddMode, MessageId,
+    MessageRef, MessageSecret, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, ReceiptVisibility,
+    SendError, SendOptions, SendRequest, SendResult, StanzaId, StatusPrivacySetting, StatusSendOptions, UploadOptions,
     WAPatchName, schemas,
 };
 
@@ -852,6 +852,12 @@ pub(crate) fn describe(group: &GroupMetadata) -> Value {
         "name": group.subject,
         "topic": group.description,
         "participants": participants,
+        "onlyAdminsSend": group.is_announcement,
+        "onlyAdminsEdit": group.is_locked,
+        // Null when WhatsApp does not say who adds people.
+        "onlyAdminsAdd": group.member_add_mode.as_ref().map(|x| matches!(x, MemberAddMode::AdminAdd)),
+        "adminsApprove": group.membership_approval,
+        "disappearingSeconds": group.ephemeral.as_ref().and_then(|x| x.expiration).unwrap_or(0),
     })
 }
 
@@ -894,7 +900,12 @@ async fn blocked(State(session): Shared) -> Answer {
         let jid = entry.jid.to_non_ad();
         let known = if jid.is_lid() { session.client.get_lid_pn_entry(&jid).await.ok().flatten() } else { None };
         let phone = known.map(|x| Jid::pn(&*x.phone_number).to_string());
-        people.push(json!({ "jid": jid.to_string(), "phoneNumber": phone }));
+        people.push(json!({
+            "jid": jid.to_string(),
+            "phoneNumber": phone,
+            "username": entry.username.as_deref(),
+            "blockedAt": entry.timestamp.and_then(|x| events::seconds(x.try_into().ok()?)),
+        }));
     }
     answer(people)
 }

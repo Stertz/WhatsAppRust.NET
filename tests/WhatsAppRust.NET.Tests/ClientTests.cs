@@ -175,7 +175,7 @@ public sealed class ClientTests
             .On("POST /v1/users/info", """{"15550100@s.whatsapp.net":{"status":"Oi","businessName":null}}""")
             .On("POST /v1/users/profile-picture", """{"url":"https://p","id":"7"}""").On("POST /v1/users/profile-picture", "", HttpStatusCode.NotFound)
             .On("GET /v1/account", """{"business":true}""").On("GET /v1/privacy", """{"last":"contacts"}""")
-            .On("GET /v1/blocked", """[{"jid":"77@lid","phoneNumber":null}]""");
+            .On("GET /v1/blocked", """[{"jid":"77@lid","phoneNumber":null},{"jid":"77@lid","phoneNumber":null,"username":"ana","blockedAt":"2025-12-23T14:26:40.000Z"}]""");
         Assert.Equal([new("1@s.whatsapp.net", null, null, "Ana", null)], await _client.GetContactsAsync(Ct));
         Assert.Equal([new(Private, true, Ana)], await _client.CheckPhonesAsync(["+1 555 0100"], Ct));
         Assert.Equal(new UserInfo("Oi", null), (await _client.GetUsersAsync([Ana], Ct))[Ana]);
@@ -184,7 +184,18 @@ public sealed class ClientTests
         Assert.Null(await _client.GetPictureAsync(Ana, cancellationToken: Ct));
         Assert.True((await _client.GetAccountAsync(Ct)).IsBusiness);
         Assert.Equal("contacts", (await _client.GetPrivacyAsync(Ct))["last"]);
-        Assert.Equal([new(Private, null)], await _client.GetBlockedAsync(Ct));
+        Assert.Equal([new(Private, null), new(Private, null, "ana", DateTimeOffset.FromUnixTimeSeconds(1_766_500_000))], await _client.GetBlockedAsync(Ct));
+    }
+
+    [Fact]
+    public async Task AGroupSaysItsSettings()
+    {
+        _bridge.On("GET /v1/groups/info?jid=444%40g.us", """
+            {"jid":"444@g.us","name":"Obra","topic":null,"participants":[],"onlyAdminsSend":true,"onlyAdminsEdit":true,"onlyAdminsAdd":null,"adminsApprove":true,"disappearingSeconds":86400}
+            """);
+        var group = await _client.GetGroupAsync(Team, Ct);
+        Assert.Equal((true, true, (bool?)null, true, 86400u),
+            (group.OnlyAdminsSend, group.OnlyAdminsEdit, group.OnlyAdminsAdd, group.AdminsApprove, group.DisappearingSeconds));
     }
 
     [Fact]
