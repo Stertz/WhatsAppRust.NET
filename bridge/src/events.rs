@@ -5,7 +5,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
-use whatsapp_rust::types::events::{Event, InboundMessage, MarkChatAsReadUpdate, UnavailableType};
+use whatsapp_rust::types::events::{DecryptFailMode, Event, InboundMessage, MarkChatAsReadUpdate, UnavailableType};
 use whatsapp_rust::types::message::{MessageInfo, MessageSource};
 use whatsapp_rust::types::presence::{ChatActivity, PresenceStatus, ReceiptType};
 use whatsapp_rust::wacore::stanza::groups::{GroupNotificationAction as Change, GroupParticipantInfo};
@@ -164,6 +164,12 @@ pub fn translate(event: &Event) -> Vec<Signal> {
             if x.unavailable_type == UnavailableType::ViewOnce && !x.info.source.chat.is_newsletter() =>
         {
             vec![Signal::new("ViewOnce", json!({ "Info": info_fields(&x.info) }))]
+        }
+        // The message itself comes later, with the same id, when the retry works. WhatsApp hides the ones it says to.
+        Event::UndecryptableMessage(x)
+            if x.decrypt_fail_mode == DecryptFailMode::Show && !x.info.source.chat.is_newsletter() =>
+        {
+            vec![Signal::new("Undecryptable", json!({ "Info": info_fields(&x.info) }))]
         }
         Event::Receipt(receipt) => {
             let kind = match &receipt.r#type {
@@ -950,6 +956,7 @@ mod tests {
                     .decrypt_fail_mode(DecryptFailMode::Show)
                     .build(),
             ),
+            waiting(&withheld, DecryptFailMode::Show),
             receipt(ReceiptType::Delivered, false),
             receipt(ReceiptType::Read, false),
             receipt(ReceiptType::Played, false),
@@ -1383,6 +1390,27 @@ mod tests {
             assert_eq!(written, expected);
         }
         assert_eq!(written.lines().count(), expected.lines().count());
+    }
+
+    fn waiting(message: &InboundMessage, mode: DecryptFailMode) -> Event {
+        Event::UndecryptableMessage(
+            UndecryptableMessage::builder()
+                .info(message.info.clone())
+                .is_unavailable(false)
+                .unavailable_type(UnavailableType::Unknown)
+                .decrypt_fail_mode(mode)
+                .build(),
+        )
+    }
+
+    #[test]
+    fn a_message_that_could_not_be_opened_is_told_unless_whatsapp_hides_it() {
+        let message = inbound(source(PRIVATE, PRIVATE, Some(PHONE)), wa::Message::default());
+        let told: Vec<_> = translate(&waiting(&message, DecryptFailMode::Show)).iter().map(|x| x.kind).collect();
+        assert_eq!(told, ["Undecryptable"]);
+        assert_eq!(translate(&waiting(&message, DecryptFailMode::Hide)), []);
+        let channel = inbound(source("120363000000000000@newsletter", PRIVATE, None), wa::Message::default());
+        assert_eq!(translate(&waiting(&channel, DecryptFailMode::Show)), []);
     }
 
     #[test]

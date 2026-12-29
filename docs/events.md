@@ -7,6 +7,7 @@
 | `Message` | A message was received, or sent by another device of the account | `GetMessage()` |
 | `HistorySync` | The phone sent a part of the old conversations | `GetHistory()` |
 | `ViewOnce` | A message that opens once arrived. WhatsApp only gives its content to the phone | `Info` |
+| `Undecryptable` | A message arrived that could not be opened yet. The bridge asks for it again, and it comes as a `Message` with the same ID when that works | `Info` |
 | `Receipt` | Messages were delivered, read or played | `GetReceipt()` |
 | `Presence` | Someone followed with `SubscribePresenceAsync` came online or left | `GetPresence()` |
 | `ChatPresence` | Someone types, records or stopped | `GetChatPresence()` |
