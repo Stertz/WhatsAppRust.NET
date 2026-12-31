@@ -29,6 +29,7 @@ public sealed class BridgeTests : IDisposable
         Func<Task>[] operations =
         [
             () => bridge.Client.ChangeGroupAsync("444@g.us", new() { Description = "", AdminsApprove = true }, Ct), () => bridge.Client.JoinGroupAsync("AbC", Ct),
+            () => bridge.Client.JoinGroupAsync("https://web.whatsapp.com/accept?code=AbC", Ct), () => bridge.Client.GetInvitedGroupAsync("whatsapp://chat/?code=AbC", Ct),
             () => bridge.Client.ForwardAsync(ana, new() { Conversation = "hi" }, Ct), () => bridge.Client.GetCatalogAsync(ana, cancellationToken: Ct),
             () => bridge.Client.SaveQuickReplyAsync("1", "hi", "Hello", cancellationToken: Ct), () => bridge.Client.SetLabelAsync("4", ana, true, cancellationToken: Ct),
             () => bridge.Client.ScheduleAsync(ana, "hi", DateTimeOffset.UtcNow.AddHours(1), Ct), () => bridge.Client.GetRestrictionAsync(Ct),
@@ -45,6 +46,9 @@ public sealed class BridgeTests : IDisposable
         {
             Assert.True((await Assert.ThrowsAsync<WhatsAppException>(operation)).IsDisconnected);
         }
+
+        var invalidLink = await Assert.ThrowsAsync<WhatsAppException>(() => bridge.Client.JoinGroupAsync("https://example.com/AbC", Ct));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, invalidLink.StatusCode);
     }
 
     [Fact]

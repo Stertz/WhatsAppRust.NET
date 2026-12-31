@@ -196,7 +196,7 @@ struct InviteV4 {
 async fn join_v4(State(session): Shared, Json(asked): Json<InviteV4>) -> Answer {
     let target = group(&asked.group_jid)?;
     let admin = jid(&asked.admin_jid)?;
-    let code = code(&asked.code)?;
+    let code = v4_code(&asked.code)?;
     connected(&session)?;
     let joined =
         session.client.groups().join_with_invite_v4(target, code, asked.expiration, admin).await.map_err(failed)?;
@@ -205,10 +205,67 @@ async fn join_v4(State(session): Shared, Json(asked): Json<InviteV4>) -> Answer 
 }
 
 fn code(text: &str) -> Result<&str, Refusal> {
-    let last = text.trim().rsplit('/').next().unwrap_or_default();
-    let code = last.split('?').next().unwrap_or_default();
+    extract_invite_code(text).ok_or_else(|| invalid("Provide the link of the invitation."))
+}
+
+fn v4_code(text: &str) -> Result<&str, Refusal> {
+    let code = text.trim();
     let known = !code.is_empty() && code.bytes().all(|x| x.is_ascii_alphanumeric() || x == b'_' || x == b'-');
-    if known { Ok(code) } else { Err(invalid("Provide the link of the invitation.")) }
+    if known { Ok(code) } else { Err(invalid("Provide the code of the invitation.")) }
+}
+
+/// Extract a bare code or the code carried by a supported WhatsApp group invite URL.
+fn extract_invite_code(input: &str) -> Option<&str> {
+    let input = input.trim();
+    let url = input.split_once('#').map_or(input, |(url, _)| url);
+    let (target, query) = url.split_once('?').map_or((url, None), |(path, query)| (path, Some(query)));
+    let (scheme, rest) = match target.split_once("://") {
+        Some((scheme, rest)) => (Some(scheme), rest),
+        None if query.is_none() => return bare_code(input.strip_suffix('/').unwrap_or(input)),
+        None => (None, target),
+    };
+
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    if let Some(scheme) = scheme {
+        if scheme.eq_ignore_ascii_case("whatsapp") {
+            if !host.eq_ignore_ascii_case("chat") || !path.is_empty() {
+                return None;
+            }
+            return query_code(query?);
+        }
+        if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
+            return None;
+        }
+        if host.eq_ignore_ascii_case("chat.whatsapp.com") {
+            let path = match path.split_once('/') {
+                Some((prefix, tail)) if prefix.eq_ignore_ascii_case("invite") => tail,
+                _ => path,
+            };
+            return bare_code(path.strip_suffix('/').unwrap_or(path));
+        }
+    }
+    if !host.eq_ignore_ascii_case("web.whatsapp.com") {
+        return None;
+    }
+    let mut segments = path.strip_suffix('/').unwrap_or(path).split('/');
+    if !segments.next_back()?.eq_ignore_ascii_case("accept") || !segments.all(is_word) {
+        return None;
+    }
+    query_code(query?)
+}
+
+fn is_word(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn bare_code(value: &str) -> Option<&str> {
+    is_word(value).then_some(value)
+}
+
+fn query_code(query: &str) -> Option<&str> {
+    let value =
+        query.split('&').filter_map(|pair| pair.split_once('=')).find(|(key, _)| key.eq_ignore_ascii_case("code"))?.1;
+    bare_code(value.strip_suffix('/').unwrap_or(value))
 }
 
 async fn requests(State(session): Shared, Query(target): Query<One>) -> Answer {
@@ -607,9 +664,46 @@ mod tests {
 
     #[test]
     fn an_invitation_is_its_link_or_its_code() {
-        for text in ["AbC123", "https://chat.whatsapp.com/AbC123", " https://chat.whatsapp.com/AbC123?mode=ac "] {
+        for text in [
+            "AbC123",
+            "AbC123/",
+            "  AbC123  ",
+            "https://chat.whatsapp.com/AbC123",
+            "http://chat.whatsapp.com/AbC123",
+            "https://chat.whatsapp.com/AbC123/",
+            " https://chat.whatsapp.com/AbC123?mode=ac ",
+            "https://chat.whatsapp.com/AbC123#section",
+            "https://chat.whatsapp.com/AbC123/?utm=test#section",
+            "https://chat.whatsapp.com/AbC123?code=Other",
+            "https://chat.whatsapp.com/invite/AbC123",
+            "HTTPS://CHAT.WHATSAPP.COM/INVITE/AbC123/",
+            "https://web.whatsapp.com/accept?code=AbC123",
+            "HTTPS://WEB.WHATSAPP.COM/en_US/ACCEPT/?code=AbC123&other=1#section",
+            "web.whatsapp.com/accept?code=AbC123",
+            "whatsapp://chat/?code=AbC123",
+            "WHATSAPP://CHAT?code=AbC123&extra=y",
+        ] {
             assert_eq!(code(text).ok(), Some("AbC123"), "{text}");
         }
-        assert!(code("").is_err() && code("https://chat.whatsapp.com/").is_err() && code("a b").is_err());
+        for bad in [
+            "",
+            "   ",
+            "a b",
+            "https://chat.whatsapp.com/",
+            "https://chat.whatsapp.com/invite/",
+            "https://chat.whatsapp.com/?code=AbC123",
+            "https://chat.whatsapp.com/invite/invalid/extra",
+            "https://example.com/AbC123",
+            "https://example.com/accept?code=AbC123",
+            "ftp://chat.whatsapp.com/AbC123",
+            "whatsapp://send/?code=AbC123",
+            "whatsapp://chat/?code=",
+            "https://web.whatsapp.com/settings?code=AbC123",
+            "https://web.whatsapp.com/accept#?code=AbC123",
+        ] {
+            assert!(code(bad).is_err(), "{bad}");
+        }
+        assert_eq!(v4_code(" Ab_12-3 ").ok(), Some("Ab_12-3"));
+        assert!(v4_code("").is_err() && v4_code("a b").is_err());
     }
 }
