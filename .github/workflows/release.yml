@@ -38,6 +38,52 @@ jobs:
     with:
       version: ${{ needs.version.outputs.number }}
 
+  prune-caches:
+    name: Prune superseded caches
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Delete superseded main and stale PR Rust caches
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" --jq '.actions_caches[]' \
+            | jq -s -r '
+              [
+                (
+                  map(select(.ref == "refs/heads/main" and (.key | startswith("v0-rust-"))))
+                  | group_by(.key | sub("-[0-9a-f]{8}-[0-9a-f]{8}$"; ""))
+                  | map(sort_by(.created_at) | reverse | .[1:][])
+                  | .[]
+                ),
+                (
+                  map(select(.ref == "refs/heads/main" and (.key | startswith("v0-rust-upstream-bridge-"))))
+                  | .[]
+                ),
+                (
+                  map(select(.ref == "refs/heads/main" and (.key | startswith("dotnet-cache-"))))
+                  | group_by(.key | sub("-[0-9a-f]{64}$"; ""))
+                  | map(sort_by(.created_at) | reverse | .[1:][])
+                  | .[]
+                ),
+                (
+                  map(select((.ref | startswith("refs/pull/")) and (.key | startswith("v0-rust-"))))
+                  | .[]
+                )
+              ]
+              | unique_by(.id)[]
+              | "\(.id)\t\(.ref)\t\(.key)"
+            ' \
+            | while IFS=$'\t' read -r id ref key; do
+                [[ -n "$id" ]] || continue
+                echo "Deleting cache $id ($ref): $key"
+                gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" || true
+              done
+
   github:
     name: GitHub release
     needs: [version, verify]

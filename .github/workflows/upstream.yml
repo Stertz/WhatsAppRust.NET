@@ -26,6 +26,8 @@ jobs:
     name: Try the newest whatsapp-rust
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: '0'
     # Runs code nobody reviewed yet: it can only read this repository.
     outputs:
       changed: ${{ steps.revisions.outputs.changed }}
@@ -59,7 +61,8 @@ jobs:
         if: steps.compare.outcome == 'success'
         with:
           workspaces: bridge -> target
-          shared-key: upstream-bridge
+          shared-key: bridge-check
+          save-if: false
       - name: Move the bridge to it
         id: update
         if: steps.compare.outcome == 'success'
