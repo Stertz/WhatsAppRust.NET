@@ -121,4 +121,48 @@ public sealed class BridgeTests : IDisposable
         File.WriteAllText(Path.Combine(_folder, name), "");
         Assert.Equal(Path.Combine(_folder, name), WhatsAppBridge.FindExecutable(_folder));
     }
+
+    [Fact]
+    public async Task HealthAndMemoryDiagnosticsWorkOnLiveBridge()
+    {
+        var bridge = await StartAsync();
+        try
+        {
+            Assert.True(bridge.ProcessId > 0);
+            Assert.True(bridge.IsRunning);
+
+            var process = bridge.GetProcessMetrics();
+            Assert.Equal(bridge.ProcessId, process.ProcessId);
+            Assert.True(process.WorkingSetBytes > 0);
+            Assert.True(process.ThreadCount > 0);
+
+            var memory = await bridge.Client.GetMemoryReportAsync(Ct);
+            Assert.Contains("=== Memory Report ===", memory.Summary, StringComparison.Ordinal);
+            Assert.Contains("presence_subscriptions", memory.Collections.Keys);
+            Assert.Contains("signal_sessions", memory.Collections.Keys);
+            Assert.Contains("inbound_chat_charged_bytes", memory.ByteCounters.Keys);
+            Assert.Contains("session_locks", memory.Counts.Keys);
+            Assert.NotEmpty(memory.GetMemoryBreakdown(includeZero: true));
+
+            var resources = await bridge.Client.GetResourceReportAsync(Ct);
+            Assert.Contains("=== Resource Report ===", resources.Summary, StringComparison.Ordinal);
+            Assert.Contains("group_cache", resources.Client.Collections.Keys);
+
+            var snapshot = await bridge.GetHealthSnapshotAsync(Ct);
+            Assert.Equal(bridge.ProcessId, snapshot.Process.ProcessId);
+            Assert.False(snapshot.Session.IsPaired);
+            Assert.False(snapshot.Session.IsConnected);
+            Assert.False(snapshot.Session.IsLoggedIn);
+            Assert.False(snapshot.Session.IsReady);
+            Assert.Contains("presence_subscriptions", snapshot.Session.Resources.Client.Collections.Keys);
+        }
+        finally
+        {
+            await bridge.DisposeAsync();
+        }
+
+        Assert.False(bridge.IsRunning);
+        Assert.Throws<ObjectDisposedException>(() => bridge.GetProcessMetrics());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => bridge.GetHealthSnapshotAsync(Ct));
+    }
 }

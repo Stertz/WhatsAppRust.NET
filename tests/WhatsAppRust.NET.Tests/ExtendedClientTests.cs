@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -398,5 +399,104 @@ public sealed class ExtendedClientTests
         Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/voice-chat?jid=444%40g.us&targets=77%40lid%2C15550100%40s.whatsapp.net ", StringComparison.Ordinal));
         Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/voice-chat/join?callId=C1&callCreator=77%40lid&groupJid=444%40g.us ", StringComparison.Ordinal));
         Assert.Contains(paths, p => p.StartsWith("GET /v1/calls/voice-chat/join?callId=C1&callCreator=77%40lid ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task MemoryResourcesAndHealthDiagnosticsWork()
+    {
+        const string memoryJson = """
+            {
+              "totalEstimatedBytes": 6144,
+              "unboundedCounts": {"wasa_roots": 1, "presence_subscriptions": 3},
+              "collections": {
+                "signal_sessions": {"entries": 10, "bytes": 2048},
+                "presence_subscriptions": {"entries": 3, "bytes": 512},
+                "group_cache": {"entries": 2, "bytes": 512},
+                "empty_cache": {"entries": 0, "bytes": 0}
+              },
+              "subsystems": [
+                {"subsystem": "voip", "collection": "active_calls", "entries": 1, "bytes": 1024},
+                {"subsystem": "voip", "collection": "idle_pool", "entries": 0, "bytes": 0}
+              ],
+              "byteCounters": {
+                "inbound_chat_charged_bytes": 256,
+                "inbound_ack_charged_bytes": 0,
+                "history_sync_payload_bytes_peak": 99999
+              },
+              "counts": {"session_locks": 4, "chat_lanes": 2},
+              "summary": "=== Memory Report ==="
+            }
+            """;
+        const string resourcesJson = $$"""
+            {
+              "totalEstimatedBytes": 16384,
+              "client": {{memoryJson}},
+              "storage": {"memoryBytes": 8192, "totalBytes": 8192, "pages": 120, "freePages": 5, "walBytes": 4096, "ioReadBytes": 1000, "ioWriteBytes": 2000},
+              "transport": {"readBufferBytes": 1024, "writeBufferBytes": 512, "tlsStateBytes": 512, "totalBytes": 2048},
+              "http": {"poolConnections": 2, "poolBufferBytes": 1024, "inflightBytes": 256, "totalBytes": 1280},
+              "summary": "=== Resource Report ==="
+            }
+            """;
+        const string healthJson = $$"""
+            {
+              "isPaired": true,
+              "isConnected": true,
+              "isLoggedIn": true,
+              "isReady": true,
+              "reachability": "reachable",
+              "stats": {"bytesSent":10,"bytesReceived":20,"framesSent":1,"framesReceived":2,"messagesSent":3,"messagesReceived":4,"eventsDropped":0,"devicesUnkeyedTotal":0,"reconnects":1,"reconnectErrors":0,"resendsThrottled":0,"messagesSuppressedDuplicate":0,"lastDataReceivedMs":500},
+              "resources": {{resourcesJson}}
+            }
+            """;
+
+        _bridge
+            .On("GET /v1/diagnostics/memory", memoryJson)
+            .On("GET /v1/diagnostics/resources", resourcesJson)
+            .On("GET /v1/diagnostics/health", healthJson);
+
+        var memory = await _client.GetMemoryReportAsync(Ct);
+        Assert.Equal(6144UL, memory.TotalEstimatedBytes);
+        Assert.Equal(new MemoryCollection(3UL, 512UL), memory.Collections["presence_subscriptions"]);
+        Assert.Equal(4UL, memory.Counts["session_locks"]);
+        Assert.Equal(99999UL, memory.ByteCounters["history_sync_payload_bytes_peak"]);
+
+        var nonZero = memory.GetMemoryBreakdown();
+        Assert.Equal(["signal_sessions", "voip.active_calls", "group_cache", "presence_subscriptions", "inbound_chat_charged_bytes"],
+            nonZero.Select(x => x.Name).ToArray());
+        Assert.Equal([2048UL, 1024UL, 512UL, 512UL, 256UL], nonZero.Select(x => x.Bytes).ToArray());
+        Assert.Equal(10UL, nonZero[0].Entries);
+        Assert.Null(nonZero[^1].Entries);
+
+        var withZero = memory.GetMemoryBreakdown(includeZero: true);
+        Assert.Equal(8, withZero.Count);
+        Assert.DoesNotContain(withZero, x => x.Name == "history_sync_payload_bytes_peak");
+        Assert.Contains(withZero, x => x.Name == "empty_cache" && x.Bytes == 0UL);
+        Assert.Contains(withZero, x => x.Name == "voip.idle_pool" && x.Bytes == 0UL);
+        Assert.Contains(withZero, x => x.Name == "inbound_ack_charged_bytes" && x.Bytes == 0UL);
+
+        Assert.Equal(["signal_sessions", "voip.active_calls"], memory.GetTopConsumers(2).Select(x => x.Name).ToArray());
+        Assert.Equal(5, memory.GetTopConsumers(10).Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => memory.GetTopConsumers(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => memory.GetTopConsumers(-1));
+
+        var resources = await _client.GetResourceReportAsync(Ct);
+        Assert.Equal(16384UL, resources.TotalEstimatedBytes);
+        Assert.Equal((8192UL, 120UL, 5UL, 4096UL), (resources.Storage.TotalBytes, resources.Storage.Pages, resources.Storage.FreePages, resources.Storage.WalBytes));
+        Assert.Equal(2048UL, resources.Transport!.TotalBytes);
+        Assert.Equal(1280UL, resources.Http!.TotalBytes);
+
+        var health = await _client.GetHealthAsync(Ct);
+        Assert.True(health.IsPaired && health.IsConnected && health.IsLoggedIn && health.IsReady);
+        Assert.Equal(ReachabilityState.Reachable, health.Reachability);
+        Assert.Equal(20UL, health.Stats.BytesReceived);
+        Assert.Equal(16384UL, health.Resources.TotalEstimatedBytes);
+
+        var current = Process.GetCurrentProcess();
+        var started = DateTimeOffset.UtcNow;
+        var metrics = WhatsAppBridge.ReadProcessMetrics(current, current.Id, started);
+        Assert.Equal(current.Id, metrics.ProcessId);
+        Assert.True(metrics.WorkingSetBytes > 0);
+        Assert.True(metrics.ThreadCount > 0);
+        Assert.Equal(started, metrics.StartedAt);
     }
 }

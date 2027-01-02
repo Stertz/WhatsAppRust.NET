@@ -456,7 +456,138 @@ public sealed record SpamReportRequest(
 
 public sealed record SpamReportResult(string? ReportId);
 
-public sealed record MemoryReport(ulong TotalEstimatedBytes, Dictionary<string, ulong> UnboundedCounts, string Summary);
+/// <summary>Entry count and estimated retained heap bytes of one internal client collection.</summary>
+public sealed record MemoryCollection(ulong Entries, ulong Bytes);
+
+/// <summary>Retained memory reported by an attached client subsystem, such as VoIP.</summary>
+public sealed record SubsystemMemory(string Subsystem, string Collection, ulong Entries, ulong Bytes);
+
+/// <summary>A named live memory consumer from a <see cref="MemoryReport"/>.</summary>
+public sealed record MemoryConsumer(string Name, ulong Bytes, ulong? Entries = null);
+
+public sealed record MemoryReport(ulong TotalEstimatedBytes, Dictionary<string, ulong> UnboundedCounts, string Summary)
+{
+    /// <summary>Entry counts and estimated retained bytes for each tracked internal collection.</summary>
+    public Dictionary<string, MemoryCollection> Collections { get; init; } = [];
+
+    /// <summary>Retained memory of attached subsystems, such as VoIP.</summary>
+    public SubsystemMemory[] Subsystems { get; init; } = [];
+
+    /// <summary>Byte-only metrics, including live receive-queue charges and lifetime peaks.</summary>
+    public Dictionary<string, ulong> ByteCounters { get; init; } = [];
+
+    /// <summary>Bounded cache, queue and peak entry counts not listed in <see cref="UnboundedCounts"/>.</summary>
+    public Dictionary<string, ulong> Counts { get; init; } = [];
+
+    /// <summary>Returns live retained memory consumers ordered from largest to smallest.</summary>
+    /// <param name="includeZero">Include tracked items currently reporting zero bytes.</param>
+    public IReadOnlyList<MemoryConsumer> GetMemoryBreakdown(bool includeZero = false)
+    {
+        List<MemoryConsumer> items = [];
+        foreach (var (name, stats) in Collections)
+        {
+            if (includeZero || stats.Bytes > 0)
+            {
+                items.Add(new(name, stats.Bytes, stats.Entries));
+            }
+        }
+
+        foreach (var subsystem in Subsystems)
+        {
+            if (includeZero || subsystem.Bytes > 0)
+            {
+                items.Add(new($"{subsystem.Subsystem}.{subsystem.Collection}", subsystem.Bytes, subsystem.Entries));
+            }
+        }
+
+        foreach (var (name, bytes) in ByteCounters)
+        {
+            // High-water marks (*_peak) are lifetime peaks rather than currently retained memory.
+            if (name.EndsWith("_peak", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (includeZero || bytes > 0)
+            {
+                items.Add(new(name, bytes));
+            }
+        }
+
+        items.Sort(static (a, b) =>
+        {
+            var byBytes = b.Bytes.CompareTo(a.Bytes);
+            return byBytes != 0 ? byBytes : StringComparer.Ordinal.Compare(a.Name, b.Name);
+        });
+        return items;
+    }
+
+    /// <summary>Returns the top non-zero live memory consumers, ordered from largest to smallest.</summary>
+    public IReadOnlyList<MemoryConsumer> GetTopConsumers(int count = 10)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        var items = GetMemoryBreakdown(includeZero: false);
+        return items.Count <= count ? items : [.. items.Take(count)];
+    }
+}
+
+/// <summary>Storage backend footprint, such as the SQLite page cache, database pages and WAL size.</summary>
+public sealed record StorageResourceReport(
+    ulong? MemoryBytes,
+    ulong TotalBytes,
+    ulong? Pages,
+    ulong? FreePages,
+    ulong? WalBytes,
+    ulong? IoReadBytes,
+    ulong? IoWriteBytes);
+
+/// <summary>Transport read/write framing buffers and TLS/Noise state estimate.</summary>
+public sealed record TransportResourceReport(
+    ulong? ReadBufferBytes,
+    ulong? WriteBufferBytes,
+    ulong? TlsStateBytes,
+    ulong TotalBytes);
+
+/// <summary>HTTP client connection pool and in-flight buffer estimate.</summary>
+public sealed record HttpResourceReport(
+    ulong? PoolConnections,
+    ulong? PoolBufferBytes,
+    ulong? InflightBytes,
+    ulong TotalBytes);
+
+/// <summary>Point-in-time retained resource footprint across client collections, SQLite storage, transport and HTTP.</summary>
+public sealed record ResourceReport(
+    ulong TotalEstimatedBytes,
+    MemoryReport Client,
+    StorageResourceReport Storage,
+    TransportResourceReport? Transport,
+    HttpResourceReport? Http,
+    string Summary);
+
+/// <summary>Single-call health snapshot of a WhatsApp session: readiness, reachability, traffic stats and resources.</summary>
+public sealed record SessionHealth(
+    bool IsPaired,
+    bool IsConnected,
+    bool IsLoggedIn,
+    bool IsReady,
+    ReachabilityState Reachability,
+    ClientStats Stats,
+    ResourceReport Resources);
+
+/// <summary>OS-level resource metrics of the <c>whatsapp-bridge</c> process hosting one WhatsApp line.</summary>
+public sealed record BridgeProcessMetrics(
+    int ProcessId,
+    long WorkingSetBytes,
+    long PrivateMemoryBytes,
+    long VirtualMemoryBytes,
+    TimeSpan TotalProcessorTime,
+    int ThreadCount,
+    DateTimeOffset StartedAt);
+
+/// <summary>Combined OS process metrics and WhatsApp session health/memory snapshot for one bridge instance.</summary>
+public sealed record BridgeHealthSnapshot(
+    BridgeProcessMetrics Process,
+    SessionHealth Session);
 
 public sealed record ClientStats(
     ulong BytesSent,
