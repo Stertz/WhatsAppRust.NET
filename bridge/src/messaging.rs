@@ -21,7 +21,9 @@ use whatsapp_rust::wacore::types::byte_roles::CredentialId;
 use whatsapp_rust::wacore::types::spam_report::SpamReportRequest;
 use whatsapp_rust::waproto::protobuf::Message as _;
 use whatsapp_rust::waproto::whatsapp as wa;
-use whatsapp_rust::{LinkPreviewOptions, MediaKey, MessageId, MessageRef, MessageSecret, Reachability};
+use whatsapp_rust::{
+    LinkPreviewOptions, MediaKey, MemoryReport, MessageId, MessageRef, MessageSecret, Reachability, ResourceReport,
+};
 
 use crate::api::{
     Answer, Refusal, Settings, Shared, answer, bytes, change, connected, creator_or_self, done, failed, invalid, jid,
@@ -48,6 +50,8 @@ pub fn routes() -> Router<Arc<Session>> {
         .route("/v1/privacy/disallowed", put(set_privacy_disallowed))
         .route("/v1/reports/spam", post(spam_report))
         .route("/v1/diagnostics/memory", get(memory_report))
+        .route("/v1/diagnostics/resources", get(resource_report))
+        .route("/v1/diagnostics/health", get(health))
         .route("/v1/diagnostics/stats", get(stats))
         .route("/v1/session/reachability", get(reachability))
         .route("/v1/session/pause", post(pause))
@@ -577,20 +581,151 @@ async fn spam_report(State(session): Shared, Json(asked): Json<SpamReport>) -> A
     answer(json!({ "reportId": res.report_id }))
 }
 
-async fn memory_report(State(session): Shared) -> Answer {
-    let report = session.client.memory_report().await;
+fn build_memory_report(report: &MemoryReport) -> Value {
+    let count = |v: usize| u64::try_from(v).unwrap_or(u64::MAX);
     let unbounded: serde_json::Map<String, Value> =
         report.unbounded_counts().into_iter().map(|(k, v)| (k.to_owned(), json!(v))).collect();
-    answer(json!({
+    let entry = |entries: u64, bytes: u64| json!({ "entries": entries, "bytes": bytes });
+    let mut collections = serde_json::Map::new();
+    for (name, stats) in [
+        ("group_cache", report.group_cache),
+        ("device_registry_cache", report.device_registry_cache),
+        ("recent_messages", report.recent_messages),
+        ("sender_key_device_cache", report.sender_key_device_cache),
+        ("group_devices_memo", report.group_devices_memo),
+        ("dm_devices_memo", report.dm_devices_memo),
+        ("lid_pn_lid_entries", report.lid_pn_lid_entries),
+        ("lid_pn_pn_entries", report.lid_pn_pn_entries),
+        ("lid_pn_contact_hash_entries", report.lid_pn_contact_hash_entries),
+        ("lid_pn_persisted_entries", report.lid_pn_persisted_entries),
+        ("signal_sessions", report.signal_sessions),
+        ("signal_identities", report.signal_identities),
+        ("signal_sender_keys", report.signal_sender_keys),
+        ("history_sync_tasks", report.history_sync_tasks),
+        ("dispatched_message_contents", report.dispatched_message_contents),
+        ("inbound_commit_batch", report.inbound_commit_batch),
+        ("offline_receipt_buffer", report.offline_receipt_buffer),
+        ("core_event_handlers", report.core_event_handlers),
+        ("status_privacy", report.status_privacy),
+        ("inbound_chat_budgets", report.inbound_chat_budgets),
+        ("mobile_session", report.mobile_session),
+        ("mobile_session_binding", report.mobile_session_binding),
+        ("blocklist_cache", report.blocklist_cache),
+        ("link_preview_cache", report.link_preview_cache),
+    ] {
+        collections.insert(name.to_owned(), entry(stats.entries, stats.bytes));
+    }
+    for (name, entries, bytes) in [
+        ("presence_subscriptions", count(report.presence_subscriptions), report.presence_subscription_bytes),
+        (
+            "app_state_unrequested_recoveries",
+            count(report.app_state_unrequested_recoveries_queued),
+            report.app_state_unrequested_recoveries_queued_bytes,
+        ),
+    ] {
+        collections.insert(name.to_owned(), entry(entries, bytes));
+    }
+    let subsystems: Vec<Value> = report
+        .subsystems
+        .iter()
+        .map(|s| {
+            json!({
+                "subsystem": s.subsystem,
+                "collection": s.collection,
+                "entries": s.stats.entries,
+                "bytes": s.stats.bytes,
+            })
+        })
+        .collect();
+    let byte_counters = json!({
+        "inbound_chat_charged_bytes": report.inbound_chat_charged_bytes,
+        "inbound_ack_charged_bytes": report.inbound_ack_charged_bytes,
+        "history_sync_payload_bytes_peak": report.history_sync_payload_bytes_peak,
+    });
+    let counts = json!({
+        "message_retry_counts": report.message_retry_counts,
+        "undecryptable_dispatched": report.undecryptable_dispatched,
+        "dispatched_messages": report.dispatched_messages,
+        "pdo_pending_requests": report.pdo_pending_requests,
+        "pdo_requested": report.pdo_requested,
+        "pdo_on_demand_history_pending": count(report.pdo_on_demand_history_pending),
+        "link_preview_pending": count(report.link_preview_pending),
+        "history_sync_tasks_peak": report.history_sync_tasks_peak,
+        "session_locks": report.session_locks,
+        "chat_lanes": report.chat_lanes,
+        "pending_call_offers": report.pending_call_offers,
+        "chat_lane_backlog": report.chat_lane_backlog,
+        "group_distribution_locks": report.group_distribution_locks,
+        "group_distribution_lock_evictions": report.group_distribution_lock_evictions,
+        "group_distribution_lock_eviction_blocks": report.group_distribution_lock_eviction_blocks,
+        "resend_rate_limiter_chats": report.resend_rate_limiter_chats,
+        "session_recreate_history": report.session_recreate_history,
+        "skdm_warm_memo": report.skdm_warm_memo,
+        "scheduled_cancel_records": count(report.scheduled_cancel_records),
+        "transport_ack_queue": count(report.transport_ack_queue),
+        "history_payload_ids": report.history_payload_ids,
+    });
+    json!({
         "totalEstimatedBytes": report.total_estimated_bytes(),
         "unboundedCounts": unbounded,
+        "collections": collections,
+        "subsystems": subsystems,
+        "byteCounters": byte_counters,
+        "counts": counts,
         "summary": report.to_string(),
-    }))
+    })
 }
 
-async fn stats(State(session): Shared) -> Answer {
+fn build_resource_report(report: &ResourceReport) -> Value {
+    let storage = json!({
+        "memoryBytes": report.storage.memory_bytes,
+        "totalBytes": report.storage.total_bytes(),
+        "pages": report.storage.pages,
+        "freePages": report.storage.free_pages,
+        "walBytes": report.storage.wal_bytes,
+        "ioReadBytes": report.storage.io_read_bytes,
+        "ioWriteBytes": report.storage.io_write_bytes,
+    });
+    let transport = report.transport.map(|t| {
+        json!({
+            "readBufferBytes": t.read_buffer_bytes,
+            "writeBufferBytes": t.write_buffer_bytes,
+            "tlsStateBytes": t.tls_state_bytes,
+            "totalBytes": t.total_bytes(),
+        })
+    });
+    let http = report.http.map(|h| {
+        json!({
+            "poolConnections": h.pool_connections,
+            "poolBufferBytes": h.pool_buffer_bytes,
+            "inflightBytes": h.inflight_bytes,
+            "totalBytes": h.total_bytes(),
+        })
+    });
+    json!({
+        "totalEstimatedBytes": report.total_estimated_bytes(),
+        "client": build_memory_report(&report.client),
+        "storage": storage,
+        "transport": transport,
+        "http": http,
+        "summary": report.to_string(),
+    })
+}
+
+fn reachability_name(state: Reachability) -> &'static str {
+    match state {
+        Reachability::Reachable => "reachable",
+        Reachability::Reconnecting => "reconnecting",
+        Reachability::Paused => "paused",
+        Reachability::Unsupervised => "unsupervised",
+        Reachability::Finished => "finished",
+        _ => "unknown",
+    }
+}
+
+fn build_stats(session: &Session) -> Value {
     let s = session.client.stats();
-    answer(json!({
+    json!({
         "bytesSent": s.bytes_sent,
         "bytesReceived": s.bytes_received,
         "framesSent": s.frames_sent,
@@ -604,19 +739,42 @@ async fn stats(State(session): Shared) -> Answer {
         "resendsThrottled": s.resends_throttled,
         "messagesSuppressedDuplicate": s.messages_suppressed_duplicate,
         "lastDataReceivedMs": s.last_data_received_ms,
-    }))
+    })
+}
+
+fn build_health(session: &Session, resources: &ResourceReport) -> Value {
+    json!({
+        "isPaired": session.is_linked(),
+        "isConnected": session.client.is_socket_connected(),
+        "isLoggedIn": session.client.is_logged_in(),
+        "isReady": session.client.is_session_ready(),
+        "reachability": reachability_name(session.client.reachability()),
+        "stats": build_stats(session),
+        "resources": build_resource_report(resources),
+    })
+}
+
+async fn memory_report(State(session): Shared) -> Answer {
+    let report = session.client.memory_report().await;
+    answer(build_memory_report(&report))
+}
+
+async fn resource_report(State(session): Shared) -> Answer {
+    let report = session.client.resource_report().await;
+    answer(build_resource_report(&report))
+}
+
+async fn health(State(session): Shared) -> Answer {
+    let resources = session.client.resource_report().await;
+    answer(build_health(&session, &resources))
+}
+
+async fn stats(State(session): Shared) -> Answer {
+    answer(build_stats(&session))
 }
 
 async fn reachability(State(session): Shared) -> Answer {
-    let state = match session.client.reachability() {
-        Reachability::Reachable => "reachable",
-        Reachability::Reconnecting => "reconnecting",
-        Reachability::Paused => "paused",
-        Reachability::Unsupervised => "unsupervised",
-        Reachability::Finished => "finished",
-        _ => "unknown",
-    };
-    answer(json!({ "state": state }))
+    answer(json!({ "state": reachability_name(session.client.reachability()) }))
 }
 
 async fn pause(State(session): Shared) -> Answer {
@@ -660,4 +818,44 @@ async fn set_options(State(session): Shared, Json(asked): Json<SessionOptions>) 
         session.client.set_skip_history_sync(skip);
     }
     done()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn diagnostics_reports_expose_structured_memory_resources_and_health() {
+        let dir = std::env::temp_dir().join(format!("whatsapp-bridge-messaging-test-{}", std::process::id()));
+        let session = Session::open(&dir, "Tests").await.unwrap();
+
+        let memory = build_memory_report(&session.client.memory_report().await);
+        assert!(memory["totalEstimatedBytes"].is_u64());
+        assert!(memory["unboundedCounts"].is_object());
+        assert!(memory["collections"]["presence_subscriptions"]["bytes"].is_u64());
+        assert!(memory["collections"]["signal_sessions"]["entries"].is_u64());
+        assert!(memory["subsystems"].is_array());
+        assert!(memory["byteCounters"]["inbound_chat_charged_bytes"].is_u64());
+        assert!(memory["counts"]["session_locks"].is_u64());
+        assert!(memory["summary"].as_str().is_some_and(|s| s.contains("=== Memory Report ===")));
+
+        let resources = session.client.resource_report().await;
+        let resource_json = build_resource_report(&resources);
+        assert!(resource_json["totalEstimatedBytes"].is_u64());
+        assert!(resource_json["storage"]["totalBytes"].is_u64());
+        assert!(resource_json["client"]["collections"]["group_cache"]["bytes"].is_u64());
+        assert!(resource_json["summary"].as_str().is_some_and(|s| s.contains("=== Resource Report ===")));
+
+        let health_json = build_health(&session, &resources);
+        assert_eq!(health_json["isPaired"].as_bool(), Some(false));
+        assert_eq!(health_json["isConnected"].as_bool(), Some(false));
+        assert_eq!(health_json["isLoggedIn"].as_bool(), Some(false));
+        assert_eq!(health_json["isReady"].as_bool(), Some(false));
+        assert!(health_json["reachability"].is_string());
+        assert!(health_json["stats"]["bytesReceived"].is_u64());
+        assert!(health_json["resources"]["totalEstimatedBytes"].is_u64());
+
+        drop(session);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

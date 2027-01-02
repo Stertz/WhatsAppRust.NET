@@ -124,6 +124,14 @@ public sealed partial class WhatsAppClient : IDisposable
     public Task<MemoryReport> GetMemoryReportAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(HttpMethod.Get, "v1/diagnostics/memory", null, WireJson.Default.MemoryReport, cancellationToken);
 
+    /// <summary>Returns retained memory and storage footprint across client collections, SQLite storage, transport and HTTP.</summary>
+    public Task<ResourceReport> GetResourceReportAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/diagnostics/resources", null, WireJson.Default.ResourceReport, cancellationToken);
+
+    /// <summary>Returns a single-call health snapshot of the session, including readiness, reachability, stats and resource usage.</summary>
+    public Task<SessionHealth> GetHealthAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(HttpMethod.Get, "v1/diagnostics/health", null, WireJson.Default.SessionHealth, cancellationToken);
+
     /// <summary>Returns a snapshot of transport, message and reconnect counters.</summary>
     public Task<ClientStats> GetStatsAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(HttpMethod.Get, "v1/diagnostics/stats", null, WireJson.Default.ClientStats, cancellationToken);

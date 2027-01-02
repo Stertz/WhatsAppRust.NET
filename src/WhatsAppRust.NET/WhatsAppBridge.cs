@@ -32,18 +32,58 @@ public sealed class WhatsAppBridge : IAsyncDisposable
     private readonly Process _process;
     private readonly FileStream _lease;
     private readonly Task _log;
+    private readonly DateTimeOffset _startedAt;
     private int _disposed;
 
     private WhatsAppBridge(Process process, FileStream lease, WhatsAppClient client, Task log)
     {
         (_process, _lease, Client, _log) = (process, lease, client, log);
+        ProcessId = process.Id;
+        _startedAt = DateTimeOffset.UtcNow;
         Completion = process.WaitForExitAsync(CancellationToken.None);
     }
 
     public WhatsAppClient Client { get; }
 
+    /// <summary>The OS process identifier of the <c>whatsapp-bridge</c> process hosting this line.</summary>
+    public int ProcessId { get; }
+
+    /// <summary>Whether the bridge process is still running and has not been disposed.</summary>
+    public bool IsRunning => Volatile.Read(ref _disposed) == 0 && !Completion.IsCompleted;
+
     /// <summary>Ends when the bridge process does. Start another one to go on, such as after another copy of the session replaced this one.</summary>
     public Task Completion { get; }
+
+    /// <summary>Reads current OS-level memory, CPU and thread metrics for this line's bridge process.</summary>
+    public BridgeProcessMetrics GetProcessMetrics()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        _process.Refresh();
+        if (_process.HasExited)
+        {
+            throw new InvalidOperationException("The WhatsApp bridge process has exited.");
+        }
+
+        return ReadProcessMetrics(_process, ProcessId, _startedAt);
+    }
+
+    /// <summary>Collects both OS-level process metrics and the WhatsApp session health/resource report in one call.</summary>
+    public async Task<BridgeHealthSnapshot> GetHealthSnapshotAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        var session = await Client.GetHealthAsync(cancellationToken).ConfigureAwait(false);
+        return new(GetProcessMetrics(), session);
+    }
+
+    internal static BridgeProcessMetrics ReadProcessMetrics(Process process, int processId, DateTimeOffset startedAt) =>
+        new(
+            processId,
+            process.WorkingSet64,
+            process.PrivateMemorySize64,
+            process.VirtualMemorySize64,
+            process.TotalProcessorTime,
+            process.Threads.Count,
+            startedAt);
 
     /// <summary>Starts the session kept in the folder, or an empty one to link.</summary>
     /// <exception cref="IOException">Another bridge already uses the folder.</exception>
